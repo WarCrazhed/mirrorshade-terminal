@@ -9,6 +9,7 @@
   import "@xterm/xterm/css/xterm.css";
   import { Pty } from "./pty";
   import { xtermTheme, type Theme } from "./themes";
+  import { ligatureRanges } from "./fonts";
   import { BlockTracker, type BlockInfo, type ShellState } from "./blocks";
   import { api, sanitizeForShell, type Suggestion } from "./api";
 
@@ -17,6 +18,7 @@
     focused,
     fontSize,
     fontFamily,
+    ligatures,
     theme,
     promptTheme,
     shell,
@@ -35,6 +37,8 @@
     focused: boolean;
     fontSize: number;
     fontFamily: string;
+    /** Join =>, !=, -> … so ligature fonts draw them as one glyph. */
+    ligatures: boolean;
     theme: Theme;
     /** Prompt style for the shell (applies when the pane is created). */
     promptTheme: string;
@@ -536,6 +540,23 @@
     }
   });
 
+  // Ligatures: xterm draws cell by cell; a character joiner hands runs like
+  // "=>" to the renderer as one string so the font can ligate them.
+  let ligatureJoiner: number | undefined;
+  function setLigatures(on: boolean) {
+    if (!term?.element) return; // not opened yet: onMount registers it
+    if (on && ligatureJoiner === undefined) ligatureJoiner = term.registerCharacterJoiner(ligatureRanges);
+    if (!on && ligatureJoiner !== undefined) {
+      term.deregisterCharacterJoiner(ligatureJoiner);
+      ligatureJoiner = undefined;
+    }
+    term.refresh(0, term.rows - 1);
+  }
+
+  $effect(() => {
+    setLigatures(ligatures);
+  });
+
   $effect(() => {
     const size = fontSize;
     const family = fontFamily;
@@ -627,6 +648,9 @@
       },
     });
     t.open(container);
+    // Joiners need an opened terminal (xterm throws "Terminal must be opened
+    // first" — that used to abort this whole setup, so no shell, no typing).
+    if (ligatures) ligatureJoiner = t.registerCharacterJoiner(ligatureRanges);
 
     try {
       const webgl = new WebglAddon();

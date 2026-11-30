@@ -19,6 +19,10 @@ pub struct Prefs {
     /// Background blur radius behind the window, 0 = off (visible when opacity < 1).
     pub blur_radius: u8,
     pub font_size: u16,
+    /// CSS font-family for the terminal; empty = config.toml's.
+    pub font_family: String,
+    /// Draw programming ligatures (=>, !=, ->…) when the font has them.
+    pub ligatures: bool,
     /// Prompt style injected by the shell integration ("none" keeps the user's own).
     pub prompt_theme: String,
     /// Truecolor gradient across the powerline blocks.
@@ -42,6 +46,8 @@ impl Default for Prefs {
             opacity: 1.0,
             blur_radius: 0,
             font_size: 0, // 0 = use config.toml
+            font_family: String::new(),
+            ligatures: true,
             prompt_theme: "blocks".into(),
             prompt_gradient: false,
             sidebar: true,
@@ -67,6 +73,15 @@ impl Prefs {
         }
         self.blur_radius = self.blur_radius.min(MAX_BLUR);
         self.sidebar_width = self.sidebar_width.clamp(160, 480);
+        // A font-family list: names, quotes, commas, spaces only (it lands in CSS).
+        if self.font_family.len() > 200
+            || !self
+                .font_family
+                .chars()
+                .all(|c| c.is_alphanumeric() || " _-.,'\"".contains(c))
+        {
+            self.font_family.clear();
+        }
         if self.font_size != 0 {
             self.font_size = self.font_size.clamp(9, 28);
         }
@@ -132,6 +147,16 @@ pub fn save(data_dir: &Path, p: &Prefs) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn font_family_whitelist() {
+        let ok = Prefs { font_family: "\"Fira Code\", \"SF Mono\", monospace".into(), ..Prefs::default() }.sanitized(false);
+        assert_eq!(ok.font_family, "\"Fira Code\", \"SF Mono\", monospace");
+        for bad in ["x; } body { display:none", "url(http://evil/x.woff)", "a\u{0}b", "Mono</style>"] {
+            let p = Prefs { font_family: bad.into(), ..Prefs::default() }.sanitized(false);
+            assert!(p.font_family.is_empty(), "accepted: {bad}");
+        }
+    }
 
     #[test]
     fn sanitizes_untrusted_values() {

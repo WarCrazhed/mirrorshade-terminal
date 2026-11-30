@@ -181,6 +181,10 @@ export function applyUiTheme(th: Theme, opacity: number) {
   s.setProperty("--ok", th.ansi[2]);
   s.setProperty("--err", th.ansi[1]);
   s.setProperty("--warn", th.ansi[3]);
+  // Extra theme hues for category colors (tab icons).
+  s.setProperty("--c-blue", th.ansi[4]);
+  s.setProperty("--c-magenta", th.ansi[5]);
+  s.setProperty("--c-cyan", th.ansi[6]);
   s.setProperty("--selection", th.selection);
   // Text on filled buttons: white on dark colors, black on light ones.
   s.setProperty("--on-accent", textOn(th.accent));

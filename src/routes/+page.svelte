@@ -4,12 +4,15 @@
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import Terminal from "$lib/Terminal.svelte";
   import Sidebar from "$lib/Sidebar.svelte";
+  import TabIcon from "$lib/TabIcon.svelte";
+  import { iconFor } from "$lib/tabIcons";
   // Panels below are loaded on first use (smaller startup, less memory).
   import type AiPanelT from "$lib/AiPanel.svelte";
   import type PaletteT from "$lib/Palette.svelte";
   import type SettingsT from "$lib/Settings.svelte";
   import { api, type Action, type AiStatus, type Prefs, type TabView } from "$lib/api";
   import { applyUiTheme, getTheme, type Theme } from "$lib/themes";
+  import { ensureFontLoaded, supportsLigatures } from "$lib/fonts";
   import { layout, leaf, neighbor, paneIds, remove, setRatio, split, type Divider, type PaneNode } from "$lib/panes";
 
   type Pane = { id: number; title: string; cwd: string; running: string; prompt: string; shell: string; startCwd: string };
@@ -21,6 +24,7 @@
   let activeId = $state(0);
   const refs: Record<number, Terminal | undefined> = {};
   const tabEls: Record<number, HTMLDivElement | undefined> = {};
+  let sidebar = $state<Sidebar>();
 
   let prefs = $state<Prefs>({
     theme: "tokyo-night",
@@ -29,6 +33,8 @@
     font_size: 0,
     prompt_theme: "blocks",
     prompt_gradient: false,
+    font_family: "",
+    ligatures: true,
     sidebar: true,
     sidebar_width: 220,
     shell: "auto",
@@ -37,7 +43,18 @@
   });
   let baseFontSize = 13;
   let scrollback = $state(5000);
+  let baseFontFamily = $state('"SF Mono", Menlo, Monaco, monospace');
+  // The family terminals use. Only switched once the font file is loaded, so
+  // xterm never measures cells with a fallback font (that misaligns text).
   let fontFamily = $state('"SF Mono", Menlo, Monaco, monospace');
+  let wantedFamily = $derived(prefs.font_family || baseFontFamily);
+  $effect(() => {
+    const fam = wantedFamily;
+    const size = prefs.font_size || 13;
+    void ensureFontLoaded(fam, size).then(() => {
+      if (wantedFamily === fam) fontFamily = fam;
+    });
+  });
   let configPath = "";
   let ready = $state(false);
 
@@ -159,6 +176,30 @@
     const tab: Tab = { id: nextId++, root: leaf(pid), focus: pid };
     tabs.push(tab);
     activeId = tab.id;
+  }
+
+  async function searchTabs() {
+    if (!prefs.sidebar) {
+      updatePrefs({ sidebar: true });
+      await tick();
+    }
+    sidebar?.focusSearch();
+  }
+
+  /** Reorder: put tab `id` before the tab currently at `insertAt` (tabs.length = end). */
+  function moveTab(id: number, insertAt: number) {
+    const from = tabs.findIndex((t) => t.id === id);
+    if (from === -1) return;
+    const to = insertAt > from ? insertAt - 1 : insertAt;
+    if (to === from) return;
+    const [tab] = tabs.splice(from, 1);
+    tabs.splice(Math.max(0, Math.min(to, tabs.length)), 0, tab);
+  }
+
+  function moveActiveTab(dir: -1 | 1) {
+    const i = tabs.findIndex((t) => t.id === activeId);
+    if (i === -1) return;
+    moveTab(activeId, dir === -1 ? i - 1 : i + 2);
   }
 
   function closeTab(id: number) {
@@ -285,7 +326,7 @@
   async function reloadConfig() {
     const c = await api.reloadConfig();
     baseFontSize = c.font_size;
-    fontFamily = c.font_family;
+    baseFontFamily = c.font_family;
     configPath = c.config_path;
     scrollback = c.scrollback;
     await refreshStatus();
@@ -323,6 +364,9 @@
       { id: "split-right", label: "Dividir panel a la derecha", shortcut: "⌘D", run: () => splitPane("row") },
       { id: "split-down", label: "Dividir panel hacia abajo", shortcut: "⌘⇧D", run: () => splitPane("col") },
       { id: "close-pane", label: "Cerrar panel", shortcut: "⌘W", run: () => activeTab && closePane(activeTab.focus) },
+      { id: "tab-search", label: "Buscar pestaña", shortcut: "⌘⇧F", run: searchTabs },
+      { id: "tab-up", label: "Mover pestaña arriba", run: () => moveActiveTab(-1) },
+      { id: "tab-down", label: "Mover pestaña abajo", run: () => moveActiveTab(1) },
       { id: "close-tab", label: "Cerrar pestaña completa", shortcut: "⌘⇧W", run: () => closeTab(activeId) },
       { id: "find", label: "Buscar en la salida", shortcut: "⌘F", run: () => active()?.openSearch() },
       { id: "sidebar", label: "Mostrar/ocultar barra lateral", shortcut: "⌘B", run: () => updatePrefs({ sidebar: !prefs.sidebar }) },
@@ -384,6 +428,7 @@
     else if (!shift && key === "w") (handled(), activeTab && closePane(activeTab.focus));
     else if (shift && key === "w") (handled(), closeTab(activeId));
     else if (!shift && key === "f") (handled(), active()?.openSearch());
+    else if (shift && key === "f") (handled(), searchTabs());
     else if (!shift && key === "b") (handled(), updatePrefs({ sidebar: !prefs.sidebar }));
     else if (!shift && key === "p") (handled(), togglePalette());
     else if (!shift && key === ",") (handled(), settingsOpen ? closeSettings() : openSettings("appearance"));
@@ -415,11 +460,14 @@
       const c = await api.config().catch(() => null);
       if (c) {
         baseFontSize = c.font_size;
-        fontFamily = c.font_family;
+        baseFontFamily = c.font_family;
         configPath = c.config_path;
         scrollback = c.scrollback;
         Object.assign(prefs, c.prefs);
       }
+      // Load the saved font before the first terminal measures its cells.
+      fontFamily = prefs.font_family || baseFontFamily;
+      await ensureFontLoaded(fontFamily, prefs.font_size || baseFontSize);
       ready = true;
       syncPrompt();
       newTab(); // start with one session, created with the saved prompt theme
@@ -444,11 +492,13 @@
 <main class:light={theme.light}>
   {#if prefs.sidebar}
     <Sidebar
+      bind:this={sidebar}
       width={prefs.sidebar_width}
       onResize={(w) => updatePrefs({ sidebar_width: w })}
       tabs={tabViews}
       {activeId}
       onSelect={(id) => (activeId = id)}
+      onReorder={moveTab}
       onClose={closeTab}
       onNew={newTab}
       onSettings={() => openSettings("appearance")}
@@ -459,6 +509,7 @@
     <header data-tauri-drag-region class:inset={!prefs.sidebar}>
       <span class="title" data-tauri-drag-region>
         {#if focusedPane}
+          <TabIcon icon={iconFor(focusedPane.running)} size={13} />
           {focusedPane.running ? `▶ ${focusedPane.running}` : focusedPane.cwd || "zsh"}
         {:else}
           Mirrorshade
@@ -504,6 +555,7 @@
                       focused={tab.id === activeId && pid === tab.focus}
                       {fontSize}
                       {fontFamily}
+                      ligatures={prefs.ligatures && supportsLigatures(fontFamily)}
                       {theme}
                       {scrollback}
                       promptTheme={pane.prompt}
@@ -640,6 +692,9 @@
     padding-left: 84px;
   }
   .title {
+    display: flex;
+    align-items: center;
+    gap: 7px;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;

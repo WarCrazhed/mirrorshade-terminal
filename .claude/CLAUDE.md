@@ -20,7 +20,7 @@ Memoria local → `.claude/memory/MEMORY.md`. Proyecto autónomo: no consume nin
 pnpm install
 pnpm tauri dev        # app con recarga en caliente (corre `pnpm dev` en :1420)
 pnpm check            # svelte-check (lo corre el hook Stop si cambió src/)
-pnpm test             # cargo test — 27 tests; e2e de Ollama: cd src-tauri && cargo test -- --ignored
+pnpm test             # cargo test — 28 tests; e2e de Ollama: cd src-tauri && cargo test -- --ignored
 pnpm audit            # pnpm audit --prod + cargo audit + cargo deny check
 pnpm build:local      # «Mirrorshade Terminal.app» 100 % local (sin código de nube)
 pnpm build:cloud      # igual + feature `cloud-ai` (Claude API, key en Llavero)
@@ -36,6 +36,8 @@ src/lib/blocks.ts           bloques a partir de OSC 133 / 7 / 6973 (nonce)
 src/lib/panes.ts            árbol inmutable de splits (layout/split/remove/neighbor)
 src/lib/api.ts | pty.ts     wrappers IPC + saneamiento/extracción de comandos
 src/lib/themes.ts           20 temas integrados; UI derivada de bg/fg/accent con color-mix
+src/lib/tabIcons.ts         comando en curso → ícono de pestaña (IA, ssh, docker, git, servidor…); TabIcon.svelte los dibuja
+src/lib/fonts.ts            11 fuentes incluidas (@fontsource, latín 400/700), detección de instaladas, ligaduras vía registerCharacterJoiner
 src/lib/{AiPanel,Palette,Settings,ThemeEditor,ModelPicker,Sidebar}.svelte   (los 3 primeros se cargan a pedido)
 src-tauri/src/lib.rs        setup, blur, registro de comandos IPC
 src-tauri/src/pty.rs        sesiones PTY, resolve_shell (zsh/bash/fish), kill_all al salir
@@ -81,6 +83,7 @@ Rutas en runtime: config `~/.config/mirrorshade/config.toml`; datos en
   se mezclan con ese RGB). OSC 11 responde con `theme.bg`.
 - El glifo powerline `` lo dibuja WebGL (customGlyphs); con el renderer DOM saldría vacío.
 - Sin emoji de ancho ambiguo en el prompt: descuadran el cursor.
+- **Ligaduras:** no usar `@xterm/addon-ligatures` (lee archivos de fuente con Node; en WebView solo usa su lista de respaldo y arrastra `path`/`os`). Usamos `registerCharacterJoiner(ligatureRanges)` de `fonts.ts` — **solo después de `t.open()`** (antes lanza y aborta el onMount: sin shell). Cambiar de fuente: esperar `ensureFontLoaded` antes de dársela a xterm (si mide con el fallback se desalinea).
 - `$effect` que depende de `term` corre antes de que exista (no es reactivo): enfocar en `onMount`.
 - Nombres internos: funciones de shell `__ms_*`, variables de entorno `MIRRORSHADE_*`, scripts
   `mirrorshade.{zsh,bash,fish}`, prompt `two-line`. OSC 6973 es el canal propio (con nonce).
@@ -89,6 +92,8 @@ Rutas en runtime: config `~/.config/mirrorshade/config.toml`; datos en
 ## Verificación
 
 - Rust: `pnpm test` y, si tocaste IA, el e2e con `--ignored` (requiere Ollama con `qwen2.5-coder:7b`).
+- **Tras cada build, comprobar que la shell arranca** (si `onMount` de Terminal lanza, no hay PTY y no se puede escribir):
+  `P=$(pgrep -x mirrorshade); ps -o command= -p $(pgrep -P $P)` debe mostrar la shell. `pnpm check` no lo detecta.
 - Frontend: `pnpm check`. La parte visual **no se puede verificar desde aquí** (sin permiso de captura):
   dilo explícitamente y pide al usuario que pruebe en `pnpm tauri dev`.
 - Shell: probar cambios de `shell/*` en un PTY real (zsh y bash 3.2 del sistema).

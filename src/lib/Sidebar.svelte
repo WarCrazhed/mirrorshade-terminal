@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { TabView } from "./api";
+  import TabIcon from "./TabIcon.svelte";
+  import { iconFor } from "./tabIcons";
 
   let {
     width,
@@ -10,6 +12,7 @@
     onClose,
     onNew,
     onSettings,
+    onReorder,
   }: {
     width: number;
     onResize: (width: number) => void;
@@ -19,7 +22,96 @@
     onClose: (id: number) => void;
     onNew: () => void;
     onSettings: () => void;
+    /** Move tab `id` so it ends up before the tab now at `insertAt` (tabs.length = last). */
+    onReorder: (id: number, insertAt: number) => void;
   } = $props();
+
+  // ---------- search ----------
+  let query = $state("");
+  let searchEl = $state<HTMLInputElement>();
+
+  const norm = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+
+  /** Tabs with their original index (⌘1–9 keep their real numbers while filtering). */
+  let shown = $derived.by(() => {
+    const words = norm(query).split(/\s+/).filter(Boolean);
+    return tabs
+      .map((t, i) => ({ t, i }))
+      .filter(({ t }) => {
+        if (!words.length) return true;
+        const icon = iconFor(t.running);
+        const hay = norm([name(t), t.cwd, t.running, icon.label, icon.kind].join(" "));
+        return words.every((w) => hay.includes(w));
+      });
+  });
+
+  export function focusSearch() {
+    searchEl?.focus();
+    searchEl?.select();
+  }
+
+  function onSearchKey(e: KeyboardEvent) {
+    if (e.key === "Enter" && shown.length) {
+      e.preventDefault();
+      onSelect(shown[0].t.id);
+      query = "";
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      if (query) query = "";
+      else searchEl?.blur();
+    }
+  }
+
+  // ---------- drag to reorder ----------
+  // Pointer events, not HTML5 drag & drop: Tauri claims native drags for
+  // dropping files on the window, which breaks HTML5 DnD inside the webview.
+  let listEl = $state<HTMLUListElement>();
+  let reorder = $state<{ id: number; startY: number; active: boolean; target: number } | null>(null);
+  let suppressClick = false;
+
+  function insertIndexAt(y: number): number {
+    const items = listEl ? [...listEl.querySelectorAll<HTMLLIElement>(":scope > li")] : [];
+    for (let i = 0; i < items.length; i++) {
+      const r = items[i].getBoundingClientRect();
+      if (y < r.top + r.height / 2) return i;
+    }
+    return items.length;
+  }
+
+  function startReorder(e: PointerEvent, id: number) {
+    if (e.button !== 0 || query) return; // no reordering a filtered list
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    reorder = { id, startY: e.clientY, active: false, target: -1 };
+    const move = (ev: PointerEvent) => {
+      if (!reorder) return;
+      // A few pixels of slack so a normal click never turns into a drag.
+      if (!reorder.active && Math.abs(ev.clientY - reorder.startY) < 5) return;
+      reorder.active = true;
+      reorder.target = insertIndexAt(ev.clientY);
+    };
+    const up = () => {
+      if (reorder?.active) {
+        suppressClick = true;
+        onReorder(reorder.id, reorder.target);
+      }
+      reorder = null;
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+  }
+
+  function select(id: number) {
+    if (suppressClick) {
+      suppressClick = false; // this click ended a drag
+      return;
+    }
+    onSelect(id);
+  }
 
   function shortCwd(cwd: string, home: string): string {
     if (!cwd) return "";
@@ -63,11 +155,40 @@
     <button class="icon" title="Nueva pestaña (⌘T)" aria-label="Nueva pestaña" onclick={onNew}>+</button>
   </div>
 
-  <ul>
-    {#each tabs as t, i (t.id)}
-      <li class:active={t.id === activeId}>
-        <button class="tab" onclick={() => onSelect(t.id)} title={t.cwd}>
-          <span class="dot" class:busy={!!t.running}></span>
+  <div class="search">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="7"></circle>
+      <path d="M20 20l-3.5-3.5"></path>
+    </svg>
+    <input
+      bind:this={searchEl}
+      bind:value={query}
+      onkeydown={onSearchKey}
+      type="search"
+      placeholder="Buscar pestaña…  ⌘⇧F"
+      aria-label="Buscar entre las pestañas"
+      spellcheck="false"
+      autocomplete="off"
+    />
+    {#if query}
+      <button class="clear" aria-label="Limpiar búsqueda" onclick={() => (query = "")}>×</button>
+    {/if}
+  </div>
+
+  <ul bind:this={listEl} class:reordering={reorder?.active} class:drop-end={reorder?.active && reorder.target === tabs.length}>
+    {#each shown as { t, i } (t.id)}
+      <li
+        class:active={t.id === activeId}
+        class:dragged={reorder?.active && reorder.id === t.id}
+        class:drop-before={reorder?.active && reorder.target === i}
+      >
+        <button
+          class="tab"
+          onpointerdown={(e) => startReorder(e, t.id)}
+          onclick={() => select(t.id)}
+          title={t.cwd ? `${t.cwd}\nArrastra para reordenar` : "Arrastra para reordenar"}
+        >
+          <TabIcon icon={iconFor(t.running)} busy={!!t.running} />
           <span class="text">
             <span class="name">{name(t)}</span>
             <span class="sub">{t.running ? `▶ ${t.running}` : shortCwd(t.cwd, home)}</span>
@@ -77,6 +198,9 @@
         <button class="close" aria-label="Cerrar pestaña" title="Cerrar (⌘W)" onclick={() => onClose(t.id)}>×</button>
       </li>
     {/each}
+    {#if query && shown.length === 0}
+      <li class="none">Ninguna pestaña coincide</li>
+    {/if}
   </ul>
 
   <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -161,6 +285,31 @@
   li.active {
     background: var(--sel);
   }
+  ul.reordering {
+    cursor: grabbing;
+  }
+  ul.reordering .tab {
+    cursor: grabbing;
+  }
+  li.dragged {
+    opacity: 0.45;
+  }
+  /* insertion marker: a line above the tab the dragged one will land before */
+  li.drop-before::before,
+  ul.drop-end::after {
+    content: "";
+    display: block;
+    height: 2px;
+    margin: 0 6px;
+    border-radius: 1px;
+    background: var(--accent);
+  }
+  li.drop-before::before {
+    position: absolute;
+    top: -2px;
+    left: 0;
+    right: 0;
+  }
   .tab {
     width: 100%;
     display: flex;
@@ -169,24 +318,57 @@
     padding: 7px 28px 7px 10px;
     text-align: left;
   }
-  .dot {
-    width: 7px;
-    height: 7px;
-    flex: none;
-    border-radius: 50%;
-    background: var(--faint);
+  .search {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 8px 8px;
+    padding: 0 6px 0 9px;
+    height: 28px;
+    border-radius: 7px;
+    background: var(--surface-2);
+    border: 1px solid transparent;
+    color: var(--muted);
   }
-  li.active .dot {
-    background: var(--accent);
+  .search:focus-within {
+    border-color: var(--accent);
   }
-  .dot.busy {
-    background: var(--warn) !important;
-    animation: pulse 1s infinite alternate;
+  .search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--text);
+    font: 12px -apple-system, sans-serif;
+    -webkit-appearance: none;
+    appearance: none;
   }
-  @keyframes pulse {
-    to {
-      opacity: 0.35;
-    }
+  .search input::-webkit-search-cancel-button {
+    display: none;
+  }
+  .search input::placeholder {
+    color: var(--faint);
+  }
+  .search .clear {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1;
+  }
+  .search .clear:hover {
+    background: var(--border);
+    color: var(--text);
+  }
+  li.none {
+    padding: 10px 12px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  li.none:hover {
+    background: none;
   }
   .text {
     min-width: 0;

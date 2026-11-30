@@ -9,7 +9,8 @@ metadata:
 
 - **`git init`** — el repo no tiene control de versiones ni respaldo. `.gitignore` ya está listo.
 - **Probar en la UI** (lo hace el usuario): autocompletado remoto (ssh, docker/kubectl exec), fish,
-  splits, búsqueda ⌘F, drag&drop, links ⌘+clic.
+  splits, búsqueda ⌘F, drag&drop, links ⌘+clic, reordenar pestañas arrastrando, íconos de pestaña,
+  buscador de pestañas (⌘⇧F), selector de fuentes y ligaduras, mover el panel de Ajustes.
 - **fish** sin probar (no estaba instalado).
 - **Firma y notarización**: requiere cuenta de Apple Developer.
 - **RAM** en reposo ~105 MB (meta original 80 MB).

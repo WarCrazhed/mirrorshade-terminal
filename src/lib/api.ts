@@ -17,6 +17,9 @@ export interface Prefs {
   font_size: number;
   prompt_theme: "none" | "two-line" | "minimal" | "blocks";
   prompt_gradient: boolean;
+  /** CSS font-family for the terminal ("" = config.toml's). */
+  font_family: string;
+  ligatures: boolean;
   sidebar: boolean;
   sidebar_width: number;
   shell: "auto" | "zsh" | "bash" | "fish";
