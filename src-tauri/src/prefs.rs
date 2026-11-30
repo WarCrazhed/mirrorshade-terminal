@@ -23,6 +23,9 @@ pub struct Prefs {
     pub font_family: String,
     /// Draw programming ligatures (=>, !=, ->…) when the font has them.
     pub ligatures: bool,
+    /// Option (⌥) sends Meta/Esc instead of typing characters. Off by default:
+    /// on Spanish and other layouts ⌥ types @, accents, € …
+    pub option_as_meta: bool,
     /// Prompt style injected by the shell integration ("none" keeps the user's own).
     pub prompt_theme: String,
     /// Truecolor gradient across the powerline blocks.
@@ -48,6 +51,7 @@ impl Default for Prefs {
             font_size: 0, // 0 = use config.toml
             font_family: String::new(),
             ligatures: true,
+            option_as_meta: false,
             prompt_theme: "blocks".into(),
             prompt_gradient: false,
             sidebar: true,

@@ -20,6 +20,8 @@ export interface Prefs {
   /** CSS font-family for the terminal ("" = config.toml's). */
   font_family: string;
   ligatures: boolean;
+  /** ⌥ acts as Meta (Esc+key) instead of typing @, accents… */
+  option_as_meta: boolean;
   sidebar: boolean;
   sidebar_width: number;
   shell: "auto" | "zsh" | "bash" | "fish";

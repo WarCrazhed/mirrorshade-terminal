@@ -19,6 +19,7 @@
     fontSize,
     fontFamily,
     ligatures,
+    optionAsMeta,
     theme,
     promptTheme,
     shell,
@@ -39,6 +40,8 @@
     fontFamily: string;
     /** Join =>, !=, -> … so ligature fonts draw them as one glyph. */
     ligatures: boolean;
+    /** ⌥ sends Meta instead of typing characters (@, accents on many layouts). */
+    optionAsMeta: boolean;
     theme: Theme;
     /** Prompt style for the shell (applies when the pane is created). */
     promptTheme: string;
@@ -558,6 +561,11 @@
   });
 
   $effect(() => {
+    const meta = optionAsMeta;
+    if (term) term.options.macOptionIsMeta = meta;
+  });
+
+  $effect(() => {
     const size = fontSize;
     const family = fontFamily;
     if (term && (term.options.fontSize !== size || term.options.fontFamily !== family)) {
@@ -583,7 +591,8 @@
       lineHeight: 1.2,
       cursorBlink: true,
       cursorStyle: "bar",
-      macOptionIsMeta: true,
+      // Off by default: ⌥ types @, á, €, ñ… on Spanish and other layouts.
+      macOptionIsMeta: optionAsMeta,
       allowProposedApi: true, // unicode11 addon + decorations
       scrollback: scrollback > 0 ? scrollback : 5000,
       theme: xtermTheme(theme),

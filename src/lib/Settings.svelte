@@ -381,6 +381,23 @@
         </div>
         <p class="live">Se usa en pestañas y paneles nuevos. Con fish se conserva su propio prompt.</p>
 
+        <h3>Teclado</h3>
+        <label class="row">
+          <span class="lbl">
+            Usar ⌥ Option como tecla Meta
+            <small>
+              Apagado: ⌥ escribe caracteres (@, acentos, €, ñ…), como en Terminal.app.
+              Encendido: ⌥ manda Meta/Esc, útil en emacs o para ⌥← / ⌥→ por palabras.
+            </small>
+          </span>
+          <input
+            type="checkbox"
+            class="switch"
+            checked={prefs.option_as_meta}
+            onchange={(e) => onChange({ option_as_meta: (e.target as HTMLInputElement).checked })}
+          />
+        </label>
+
         <h3>Estilo del prompt</h3>
         <p class="note">Como un tema de oh-my-zsh, pero integrado y sin instalar nada. La rama de git se lee sin ejecutar <code>git</code>.</p>
         <div class="prompts">

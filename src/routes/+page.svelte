@@ -35,6 +35,7 @@
     prompt_gradient: false,
     font_family: "",
     ligatures: true,
+    option_as_meta: false,
     sidebar: true,
     sidebar_width: 220,
     shell: "auto",
@@ -556,6 +557,7 @@
                       {fontSize}
                       {fontFamily}
                       ligatures={prefs.ligatures && supportsLigatures(fontFamily)}
+                      optionAsMeta={prefs.option_as_meta}
                       {theme}
                       {scrollback}
                       promptTheme={pane.prompt}
