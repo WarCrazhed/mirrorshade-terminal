@@ -26,6 +26,11 @@ pub struct Prefs {
     /// Option (⌥) sends Meta/Esc instead of typing characters. Off by default:
     /// on Spanish and other layouts ⌥ types @, accents, € …
     pub option_as_meta: bool,
+    /// Ghost text with the likely next command (from history) on an empty prompt.
+    pub next_command: bool,
+    /// Also ask the local AI for the next command when history has nothing.
+    /// Only ever runs with a local provider (see `ai::allowed`).
+    pub ai_next_command: bool,
     /// Prompt style injected by the shell integration ("none" keeps the user's own).
     pub prompt_theme: String,
     /// Truecolor gradient across the powerline blocks.
@@ -52,6 +57,8 @@ impl Default for Prefs {
             font_family: String::new(),
             ligatures: true,
             option_as_meta: false,
+            next_command: true,
+            ai_next_command: false,
             prompt_theme: "blocks".into(),
             prompt_gradient: false,
             sidebar: true,

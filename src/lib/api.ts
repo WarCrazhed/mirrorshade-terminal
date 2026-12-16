@@ -22,6 +22,10 @@ export interface Prefs {
   ligatures: boolean;
   /** ⌥ acts as Meta (Esc+key) instead of typing @, accents… */
   option_as_meta: boolean;
+  /** Ghost text with the likely next command (history) on an empty prompt. */
+  next_command: boolean;
+  /** Ask the local AI for the next command when history has nothing (local providers only). */
+  ai_next_command: boolean;
   sidebar: boolean;
   sidebar_width: number;
   shell: "auto" | "zsh" | "bash" | "fish";
@@ -77,7 +81,7 @@ export interface Action {
   run: () => void;
 }
 
-export type AiKind = "command" | "explain" | "chat";
+export type AiKind = "command" | "explain" | "chat" | "fix" | "next";
 
 export type AiEvent =
   | { type: "context"; sent: string; redactions: number; provider: string; model: string; local: boolean }
@@ -90,8 +94,9 @@ const markCustom = (list: Theme[]) => list.map((t) => ({ ...t, custom: true }));
 export const api = {
   config: () => invoke<FrontendConfig>("get_config"),
   reloadConfig: () => invoke<FrontendConfig>("reload_config"),
-  historyAdd: (cmd: string, cwd: string, exitCode: number) =>
-    invoke<void>("history_add", { cmd, cwd, exitCode }),
+  historyAdd: (cmd: string, cwd: string, exitCode: number, prev?: string) =>
+    invoke<void>("history_add", { cmd, cwd, exitCode, prev: prev ?? null }),
+  nextCommand: (last: string, cwd: string) => invoke<string | null>("complete_next", { last, cwd }),
   ghost: (input: string, cwd: string) => invoke<string | null>("complete_ghost", { input, cwd }),
   complete: (input: string, cwd: string, path: string, remote = false) =>
     invoke<Suggestion[]>("complete_list", { input, cwd, path, remote }),

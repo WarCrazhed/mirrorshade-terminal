@@ -103,6 +103,26 @@
     });
   }
 
+  /** Show something that was sent without a click (automatic suggestions). */
+  export function showLog(title: string, sent: string, model: string, answer: string) {
+    entries.push({
+      id: nextId++,
+      kind: "next",
+      title,
+      sent,
+      redactions: 0,
+      local: true,
+      model,
+      answer: answer.trim() || "(sin respuesta)",
+      state: "done",
+      error: "",
+      requestId: 0,
+      command: "",
+      dangers: [],
+    });
+    void tick().then(() => list?.scrollTo({ top: list.scrollHeight }));
+  }
+
   export function explainBlock(b: BlockInfo, cwd: string) {
     void ask("explain", "Explica por qué falló este comando y cómo corregirlo.", {
       context: blockContext(b),
@@ -178,14 +198,14 @@
     {#if entries.length === 0}
       <div class="empty">
         <p>Escribe <code># lo que quieres hacer</code> en la terminal y presiona ⏎ para generar un comando.</p>
-        <p><kbd>⌘⇧E</kbd> explica el último error. <kbd>⌘↑</kbd>/<kbd>⌘↓</kbd> seleccionan bloques.</p>
+        <p><kbd>⌘⇧E</kbd> explica el último error; <kbd>⌘⇧X</kbd> propone el comando corregido. <kbd>⌘↑</kbd>/<kbd>⌘↓</kbd> seleccionan bloques.</p>
         <p>Antes de enviar cualquier texto se quitan tokens, contraseñas y llaves. Abajo de cada respuesta puedes ver exactamente qué se envió.</p>
       </div>
     {/if}
 
     {#each entries as e (e.id)}
       <article>
-        <div class="q"><span class="tag">{e.kind === "command" ? "#" : e.kind === "explain" ? "?" : "›"}</span>{e.title}</div>
+        <div class="q"><span class="tag">{e.kind === "command" ? "#" : e.kind === "explain" ? "?" : e.kind === "next" ? "↻" : "›"}</span>{e.title}</div>
 
         {#if e.kind === "command" && e.state === "done" && e.command}
           <div class="cmd">

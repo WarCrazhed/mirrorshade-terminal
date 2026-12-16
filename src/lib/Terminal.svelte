@@ -11,7 +11,7 @@
   import { xtermTheme, type Theme } from "./themes";
   import { ligatureRanges } from "./fonts";
   import { BlockTracker, type BlockInfo, type ShellState } from "./blocks";
-  import { api, sanitizeForShell, type Suggestion } from "./api";
+  import { api, extractCommand, sanitizeForShell, type Suggestion } from "./api";
 
   let {
     visible,
@@ -20,6 +20,8 @@
     fontFamily,
     ligatures,
     optionAsMeta,
+    nextCommand,
+    aiNextCommand,
     theme,
     promptTheme,
     shell,
@@ -42,6 +44,10 @@
     ligatures: boolean;
     /** ⌥ sends Meta instead of typing characters (@, accents on many layouts). */
     optionAsMeta: boolean;
+    /** Empty prompt: ghost text with the likely next command (history). */
+    nextCommand: boolean;
+    /** …and ask the local AI when history has nothing. */
+    aiNextCommand: boolean;
     theme: Theme;
     /** Prompt style for the shell (applies when the pane is created). */
     promptTheme: string;
@@ -75,6 +81,35 @@
   let popup = $state<{ items: Suggestion[]; index: number } | null>(null);
   let reqSeq = 0;
   let scheduled = false;
+  /** Where the ghost came from: completing what you typed, or predicting the next command. */
+  let ghostKind = $state<"history" | "next" | "ai">("history");
+  let atPrompt = $state(false);
+
+  // --- next command ---
+  let lastCmd = ""; // previous command in this pane (for history transitions)
+  let recent: { cmd: string; exit: number }[] = [];
+  let finished = 0; // blocks finished so far: one AI attempt per prompt
+  let aiNextTried = -1;
+  let aiNextTimer: ReturnType<typeof setTimeout> | undefined;
+  let aiNextReq: number | undefined;
+  /** Last text sent automatically (AI next command), shown on demand. */
+  let lastAuto: { sent: string; model: string; answer: string } | null = null;
+
+  // --- fix after error ---
+  type Fix = {
+    block: BlockInfo;
+    status: "idle" | "loading" | "ready" | "error";
+    command: string;
+    sent: string;
+    model: string;
+    local: boolean;
+    dangers: string[];
+    confirm: boolean;
+    error: string;
+    showSent: boolean;
+    req: number;
+  };
+  let fix = $state<Fix | null>(null);
 
   // --- search (⌘F) ---
   let searchOpen = $state(false);
@@ -188,6 +223,22 @@
     if (!blocks) return undefined;
     const b = blocks.selected ?? blocks.lastFailed();
     return b ? blocks.info(b) : undefined;
+  }
+
+  /** ⌘⇧X: propose a fix for the last failed command (asks the AI now). */
+  export function fixLastError(): boolean {
+    if (!fix) {
+      const b = lastFailedBlock();
+      if (!b) return false;
+      fix = newFix(b);
+    }
+    if (fix.status === "idle" || fix.status === "error") void runFix();
+    return true;
+  }
+
+  /** What the automatic next-command suggestion last sent to the local AI. */
+  export function lastAutoContext() {
+    return lastAuto;
   }
 
   export function moveBlock(dir: -1 | 1) {
@@ -390,13 +441,19 @@
 
   async function updateSuggestions() {
     const cur = focused && blocks && term && atBottom() ? currentLine() : undefined;
+    atPrompt = cur !== undefined && cur.remote === undefined;
     if (cur === undefined) {
       input = "";
       ghost = "";
       popup = null;
+      cancelAiNext();
       return;
     }
     const next = cur.text;
+    if (next !== "") {
+      cancelAiNext();
+      if (fix && fix.status !== "loading") fix = null; // typing dismisses the chip
+    }
     if (next === input && (ghost || popup)) {
       ghostPos = cursorPixel();
       return;
@@ -405,6 +462,21 @@
     const seq = ++reqSeq;
     const key = cur.remote ?? blocks!.cwd;
     if (popup) void refreshPopup(false);
+    if (input === "" && atPrompt) {
+      ghost = "";
+      if (fix || !nextCommand || !lastCmd) return;
+      const s = await api.nextCommand(lastCmd, blocks!.cwd).catch(() => null);
+      if (seq !== reqSeq) return;
+      if (s) {
+        ghost = s;
+        ghostKind = "next";
+        ghostPos = cursorPixel();
+      } else if (aiNextCommand && aiNextTried !== finished) {
+        aiNextTried = finished;
+        scheduleAiNext();
+      }
+      return;
+    }
     if (!input.trim() || input.startsWith("#")) {
       ghost = "";
       return;
@@ -412,7 +484,126 @@
     const full = await api.ghost(input, key).catch(() => null);
     if (seq !== reqSeq) return; // stale
     ghost = full && full.startsWith(input) ? full.slice(input.length) : "";
+    ghostKind = "history";
     ghostPos = cursorPixel();
+  }
+
+  // ---------- next command via local AI (opt-in) ----------
+
+  function cancelAiNext() {
+    clearTimeout(aiNextTimer);
+    aiNextTimer = undefined;
+    if (aiNextReq !== undefined) void api.aiCancel(aiNextReq);
+    aiNextReq = undefined;
+  }
+
+  function stillEmptyPrompt(at: number) {
+    return focused && finished === at && !fix && blocks?.currentInput() === "";
+  }
+
+  function scheduleAiNext() {
+    cancelAiNext();
+    const at = finished;
+    aiNextTimer = setTimeout(async () => {
+      aiNextTimer = undefined;
+      if (!stillEmptyPrompt(at) || !blocks || !recent.length) return;
+      const lines = recent.map((r) => (r.exit === 0 ? `✓ ${r.cmd}` : `✗(${r.exit}) ${r.cmd}`)).join("\n");
+      const last = blocks.last();
+      const output = last ? blocks.info(last).output : "";
+      let answer = "";
+      let sent = "";
+      let model = "";
+      const id = await api
+        .aiAsk(
+          {
+            kind: "next",
+            prompt: `Últimos comandos (el más reciente al final):\n${lines}\n¿Cuál es el siguiente comando?`,
+            context: output,
+            cwd: blocks.cwd,
+          },
+          async (e) => {
+            if (e.type === "context") {
+              sent = e.sent;
+              model = e.model;
+            } else if (e.type === "delta") answer += e.text;
+            else if (e.type === "error") aiNextReq = undefined;
+            else if (e.type === "done") {
+              aiNextReq = undefined;
+              lastAuto = { sent, model, answer };
+              const cmd = extractCommand(answer).split("\n")[0]?.trim() ?? "";
+              // eslint-disable-next-line no-control-regex
+              if (!cmd || cmd.length > 300 || /[\x00-\x1f\x7f-\x9f]/.test(cmd) || cmd.startsWith("#")) return;
+              if ((await api.checkCommand(cmd).catch(() => ["?"])).length) return; // never suggest dangerous ones
+              if (!stillEmptyPrompt(at) || input !== "") return;
+              ghost = cmd;
+              ghostKind = "ai";
+              ghostPos = cursorPixel();
+            }
+          },
+        )
+        .catch(() => undefined);
+      aiNextReq = id;
+    }, 600);
+  }
+
+  // ---------- fix after error ----------
+
+  function newFix(b: BlockInfo): Fix {
+    return { block: b, status: "idle", command: "", sent: "", model: "", local: true, dangers: [], confirm: false, error: "", showSent: false, req: 0 };
+  }
+
+  async function runFix() {
+    const f = fix;
+    if (!f) return;
+    f.status = "loading";
+    f.command = "";
+    f.error = "";
+    f.confirm = false;
+    const b = f.block;
+    let answer = "";
+    const code = b.exitCode === null ? "?" : String(b.exitCode);
+    f.req = await api.aiAsk(
+      { kind: "fix", prompt: `Comando que falló (código ${code}): ${b.command}`, context: b.output, cwd: b.cwd },
+      async (e) => {
+        if (fix !== f) return;
+        if (e.type === "context") {
+          f.sent = e.sent;
+          f.model = e.model;
+          f.local = e.local;
+        } else if (e.type === "delta") answer += e.text;
+        else if (e.type === "error") {
+          f.status = "error";
+          f.error = e.message;
+        } else if (e.type === "done") {
+          const cmd = extractCommand(answer).split("\n")[0]?.trim() ?? "";
+          if (!cmd) {
+            f.status = "error";
+            f.error = "La IA no propuso nada";
+            return;
+          }
+          f.dangers = await api.checkCommand(cmd).catch(() => []);
+          f.command = cmd;
+          f.status = "ready";
+        }
+      },
+    );
+  }
+
+  /** Insert (never run) the proposed fix. Dangerous ones need a second press. */
+  function acceptFix() {
+    const f = fix;
+    if (!f || f.status !== "ready") return;
+    if (f.dangers.length && !f.confirm) {
+      f.confirm = true;
+      return;
+    }
+    fix = null;
+    insertCommand(f.command);
+  }
+
+  function dismissFix() {
+    if (fix?.status === "loading" && fix.req) void api.aiCancel(fix.req);
+    fix = null;
   }
 
   async function refreshPopup(force: boolean) {
@@ -454,6 +645,19 @@
   function handleKey(e: KeyboardEvent): boolean {
     if (e.type !== "keydown") return !popup || !["ArrowUp", "ArrowDown", "Tab", "Enter", "Escape"].includes(e.key);
     const t = term!;
+
+    if (fix && !popup) {
+      if (e.key === "Escape") {
+        dismissFix();
+        e.preventDefault();
+        return false;
+      }
+      if (e.key === "Enter" && fix.status === "ready" && input === "" && !e.shiftKey && !e.metaKey) {
+        acceptFix();
+        e.preventDefault();
+        return false;
+      }
+    }
 
     if (popup) {
       const n = popup.items.length;
@@ -540,6 +744,7 @@
     if (!focused) {
       ghost = "";
       popup = null;
+      cancelAiNext();
     }
   });
 
@@ -709,7 +914,18 @@
           t,
           p.nonce,
           (b) => {
-            if (b.command.trim()) void api.historyAdd(b.command, b.cwd, b.exitCode ?? 0);
+            const cmd = b.command.trim();
+            if (!cmd) return;
+            const exit = b.exitCode ?? 0;
+            void api.historyAdd(b.command, b.cwd, exit, lastCmd || undefined);
+            lastCmd = cmd;
+            recent = [...recent, { cmd, exit }].slice(-5);
+            finished++;
+            cancelAiNext();
+            ghost = "";
+            // A failed command offers a fix (nothing is sent until you ask). ⌃C (130) isn't a failure.
+            if (fix?.status === "loading" && fix.req) void api.aiCancel(fix.req);
+            fix = exit !== 0 && exit !== 130 && blocks ? newFix(blocks.info(b)) : null;
           },
           (state, cwd, command) => {
             if (state !== "running") anchor = null;
@@ -751,6 +967,11 @@
     file: "·",
     branch: "⎇",
     script: "▶",
+    tag: "⌂",
+    remote: "⇅",
+    service: "▣",
+    host: "@",
+    package: "◫",
   };
 
   let popupAbove = $derived(popup ? ghostPos.y > (container?.clientHeight ?? 0) * 0.55 : false);
@@ -801,8 +1022,50 @@
       {#each [...ghost] as ch, i (i)}<span
           class="gc"
           style="width:{ghostPos.w}px; height:{ghostPos.h}px; padding:{ghostPos.ct}px 0 0 {ghostPos.cl}px; line-height:{ghostPos.ch}px">{ch}</span
-        >{/each}<kbd style="margin-top:{Math.max(0, (ghostPos.h - 16) / 2)}px">→</kbd>
+        >{/each}<kbd style="margin-top:{Math.max(0, (ghostPos.h - 16) / 2)}px"
+        >{ghostKind === "ai" ? "✦ IA local →" : ghostKind === "next" ? "siguiente →" : "→"}</kbd
+      >
     </span>
+  {/if}
+  {#if fix && focused && atPrompt && input === ""}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      class="fix"
+      style="left:{ghostPos.x + ghostPos.w}px; {ghostPos.y > (container?.clientHeight ?? 0) * 0.55
+        ? `bottom:${(container?.clientHeight ?? 0) - ghostPos.y + 4}px`
+        : `top:${ghostPos.y + ghostPos.h + 4}px`}"
+      onmousedown={(e) => {
+        e.stopPropagation();
+        e.preventDefault();
+      }}
+    >
+      {#if fix.status === "idle"}
+        <button class="main" onclick={() => runFix()} title="Pide a la IA el comando corregido. No se envía nada hasta que lo pulses.">
+          ✦ Arreglar <kbd>⌘⇧X</kbd>
+        </button>
+      {:else if fix.status === "loading"}
+        <span class="busy">✦ Pensando…</span>
+        <button class="x" onclick={dismissFix} title="Cancelar (Esc)">×</button>
+      {:else if fix.status === "error"}
+        <span class="err">{fix.error}</span>
+        <button onclick={() => runFix()}>Reintentar</button>
+      {:else}
+        <code>{fix.command}</code>
+        <button class="main" class:danger={fix.confirm} onclick={acceptFix}>
+          {fix.confirm ? "Confirmar e insertar" : "Insertar ⏎"}
+        </button>
+      {/if}
+      {#if fix.status !== "loading"}<button class="x" onclick={dismissFix} title="Cerrar (Esc)">×</button>{/if}
+      {#if fix.dangers.length && fix.status === "ready"}
+        <ul class="dangers">{#each fix.dangers as d}<li>⚠ {d}</li>{/each}</ul>
+      {/if}
+      {#if fix.sent}
+        <button class="link" onclick={() => fix && (fix.showSent = !fix.showSent)}>
+          {fix.showSent ? "Ocultar" : "Ver"} lo enviado · {fix.local ? "local" : "nube"} · {fix.model}
+        </button>
+        {#if fix.showSent}<pre>{fix.sent}</pre>{/if}
+      {/if}
+    </div>
   {/if}
   {#if popup && focused}
     <ul
@@ -932,6 +1195,93 @@
     vertical-align: middle;
   }
 
+  .fix {
+    position: absolute;
+    z-index: 9;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    max-width: min(640px, 90%);
+    padding: 5px 6px 5px 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+    font: 12px -apple-system, sans-serif;
+    color: var(--text);
+  }
+  .fix button {
+    font: inherit;
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .fix button.main {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+  }
+  .fix button.main.danger {
+    background: var(--err);
+    border-color: var(--err);
+    color: var(--on-err);
+  }
+  .fix button.x {
+    padding: 0 6px;
+    border: none;
+    color: var(--muted);
+  }
+  .fix button.link {
+    flex-basis: 100%;
+    text-align: left;
+    padding: 0;
+    border: none;
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .fix kbd {
+    margin-left: 4px;
+    font: 10px -apple-system, sans-serif;
+    opacity: 0.8;
+  }
+  .fix code {
+    font: 12px ui-monospace, monospace;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+  .fix .busy {
+    color: var(--muted);
+  }
+  .fix .err {
+    color: var(--err);
+  }
+  .fix .dangers {
+    flex-basis: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--err);
+    font-size: 11px;
+  }
+  .fix pre {
+    flex-basis: 100%;
+    margin: 0;
+    max-height: 180px;
+    overflow: auto;
+    padding: 6px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+    font: 11px ui-monospace, monospace;
+    white-space: pre-wrap;
+  }
+
   .popup {
     position: absolute;
     z-index: 10;
@@ -980,6 +1330,15 @@
   .k-folder,
   .k-branch {
     color: var(--ok);
+  }
+  .k-tag,
+  .k-remote {
+    color: var(--ok);
+  }
+  .k-service,
+  .k-host,
+  .k-package {
+    color: var(--c-cyan);
   }
   .label {
     overflow: hidden;

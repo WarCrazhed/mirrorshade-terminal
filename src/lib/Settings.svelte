@@ -398,6 +398,37 @@
           />
         </label>
 
+        <h3>Sugerencias</h3>
+        <label class="row">
+          <span class="lbl">
+            Sugerir el siguiente comando
+            <small>Con el prompt vacío muestra en gris lo que sueles ejecutar después (de tu historial, sin red). → lo acepta.</small>
+          </span>
+          <input
+            type="checkbox"
+            class="switch"
+            checked={prefs.next_command}
+            onchange={(e) => onChange({ next_command: (e.target as HTMLInputElement).checked })}
+          />
+        </label>
+        <label class="row">
+          <span class="lbl">
+            Completar con IA local cuando el historial no sabe
+            <small>
+              Envía tus últimos 5 comandos y el final de la última salida (sin secretos) a Ollama o LM Studio.
+              Nunca a la nube: con Claude no se envía. ⌘P → «IA: ver lo último enviado automáticamente».
+            </small>
+          </span>
+          <input
+            type="checkbox"
+            class="switch"
+            disabled={!prefs.next_command}
+            checked={prefs.ai_next_command}
+            onchange={(e) => onChange({ ai_next_command: (e.target as HTMLInputElement).checked })}
+          />
+        </label>
+        <p class="note">Si un comando falla aparece «✦ Arreglar» (⌘⇧X): solo pregunta a la IA cuando lo pulsas, y el arreglo se inserta sin ejecutarse.</p>
+
         <h3>Estilo del prompt</h3>
         <p class="note">Como un tema de oh-my-zsh, pero integrado y sin instalar nada. La rama de git se lee sin ejecutar <code>git</code>.</p>
         <div class="prompts">

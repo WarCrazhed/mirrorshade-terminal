@@ -1,9 +1,12 @@
 //! Autocomplete engine: history (fuzzy + frecency), built-in command specs,
 //! paths, git branches, package.json scripts and executables in PATH.
 //!
-//! Generators never execute programs: git branches are read straight from
-//! `.git` (running `git` in an untrusted repo can execute code through config
-//! such as `core.fsmonitor`), scripts from package.json.
+//! Generators never execute programs: git branches, tags and remotes are read
+//! straight from `.git` (running `git` in an untrusted repo can execute code
+//! through config such as `core.fsmonitor`); scripts from package.json /
+//! composer.json, targets from the Makefile, services from the compose file,
+//! hosts from ~/.ssh/config, formulae from Homebrew's Cellar folder. Names
+//! from those files are filtered to a safe charset and shell-escaped.
 
 use nucleo_matcher::pattern::{CaseMatching, Normalization, Pattern};
 use nucleo_matcher::{Config as MatcherConfig, Matcher};
@@ -214,6 +217,202 @@ fn npm_scripts(cwd: &Path) -> Vec<(String, String)> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// Read a small text file (generators ignore anything over 256 KB).
+fn read_small(path: &Path) -> Option<String> {
+    const LIMIT: u64 = 256 * 1024;
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > LIMIT {
+        return None;
+    }
+    std::fs::read_to_string(path).ok()
+}
+
+/// Names that come from files: letters, digits and a few separators only.
+fn safe_name(s: &str, extra: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 128
+        && s.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c) || extra.contains(c))
+}
+
+fn git_tags(cwd: &Path) -> Vec<String> {
+    let Some(git) = find_git_dir(cwd) else { return vec![] };
+    let mut tags = BTreeSet::new();
+    collect_refs(&git.join("refs/tags"), "", &mut tags, 0);
+    if let Some(packed) = read_small(&git.join("packed-refs")) {
+        for line in packed.lines() {
+            if let Some(t) = line.split_once(' ').and_then(|(_, r)| r.strip_prefix("refs/tags/")) {
+                tags.insert(t.to_string());
+            }
+        }
+    }
+    tags.into_iter().filter(|t| safe_name(t, "/+")).collect()
+}
+
+fn git_remotes(cwd: &Path) -> Vec<String> {
+    let Some(git) = find_git_dir(cwd) else { return vec![] };
+    let Some(cfg) = read_small(&git.join("config")) else { return vec![] };
+    let mut out = BTreeSet::new();
+    for line in cfg.lines() {
+        let l = line.trim();
+        if let Some(name) = l.strip_prefix("[remote \"").and_then(|r| r.strip_suffix("\"]")) {
+            if safe_name(name, "/") {
+                out.insert(name.to_string());
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
+fn composer_scripts(cwd: &Path) -> Vec<(String, String)> {
+    let Some(text) = read_small(&cwd.join("composer.json")) else { return vec![] };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { return vec![] };
+    v.get("scripts")
+        .and_then(|s| s.as_object())
+        .map(|o| {
+            o.iter()
+                .filter(|(k, _)| safe_name(k, ":"))
+                .map(|(k, v)| {
+                    let body = match v {
+                        serde_json::Value::String(s) => s.clone(),
+                        serde_json::Value::Array(a) => a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(" && "),
+                        _ => String::new(),
+                    };
+                    (k.clone(), body)
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Explicit targets of ./Makefile (no special `.TARGETS`, no `%` patterns, no variables).
+fn make_targets(cwd: &Path) -> Vec<String> {
+    let text = ["GNUmakefile", "makefile", "Makefile"].iter().find_map(|f| read_small(&cwd.join(f)));
+    let Some(text) = text else { return vec![] };
+    let mut out = BTreeSet::new();
+    for line in text.lines() {
+        if line.starts_with(['\t', ' ', '#']) {
+            continue;
+        }
+        let Some((head, rest)) = line.split_once(':') else { continue };
+        if rest.starts_with('=') || head.contains('=') {
+            continue; // `X := y`, `X = y:z`
+        }
+        for t in head.split_whitespace() {
+            if !t.starts_with('.') && safe_name(t, "/") {
+                out.insert(t.to_string());
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
+/// Service names under `services:` in the compose file (minimal YAML reading).
+fn compose_services(cwd: &Path) -> Vec<String> {
+    let text = ["compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"]
+        .iter()
+        .find_map(|f| read_small(&cwd.join(f)));
+    let Some(text) = text else { return vec![] };
+    let mut out = Vec::new();
+    let mut inside = false;
+    let mut indent: Option<usize> = None;
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let ind = line.len() - trimmed.len();
+        if ind == 0 {
+            inside = trimmed.trim_end() == "services:";
+            indent = None;
+            continue;
+        }
+        if !inside {
+            continue;
+        }
+        let level = *indent.get_or_insert(ind);
+        if ind != level {
+            continue;
+        }
+        if let Some(name) = trimmed.strip_suffix(':').or_else(|| trimmed.split_once(':').map(|(k, _)| k)) {
+            let name = name.trim().trim_matches(['"', '\'']);
+            if safe_name(name, "") && !out.iter().any(|n| n == name) {
+                out.push(name.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// `Host` aliases from ~/.ssh/config (no wildcards) + plain names in known_hosts.
+fn ssh_hosts(home: &Path) -> Vec<String> {
+    let mut out = BTreeSet::new();
+    if let Some(cfg) = read_small(&home.join(".ssh/config")) {
+        for line in cfg.lines() {
+            let l = line.trim();
+            let Some((key, rest)) = l.split_once(char::is_whitespace) else { continue };
+            if !key.eq_ignore_ascii_case("host") {
+                continue;
+            }
+            for h in rest.split_whitespace() {
+                if safe_name(h, "") {
+                    out.insert(h.to_string());
+                }
+            }
+        }
+    }
+    if let Some(kh) = read_small(&home.join(".ssh/known_hosts")) {
+        for line in kh.lines() {
+            if line.starts_with(['|', '#', '@']) {
+                continue; // hashed or marker lines
+            }
+            let Some(hosts) = line.split_whitespace().next() else { continue };
+            for h in hosts.split(',') {
+                let h = h.trim_start_matches('[').split(']').next().unwrap_or_default();
+                if safe_name(h, "") {
+                    out.insert(h.to_string());
+                }
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
+/// Installed Homebrew formulae = folders in the Cellar (no `brew` call).
+fn brew_formulae() -> Vec<String> {
+    let mut out = BTreeSet::new();
+    for cellar in ["/opt/homebrew/Cellar", "/usr/local/Cellar"] {
+        let Ok(rd) = std::fs::read_dir(cellar) else { continue };
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().to_string();
+            if safe_name(&n, "@+") {
+                out.insert(n);
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
+fn home_dir() -> PathBuf {
+    PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
+}
+
+/// Run a named generator: (label, description, kind).
+fn generate(name: &str, cwd: &Path) -> Vec<(String, String, &'static str)> {
+    let plain = |v: Vec<String>, kind: &'static str| v.into_iter().map(|n| (n, String::new(), kind)).collect();
+    match name {
+        "git_branches" => plain(git_branches(cwd), "branch"),
+        "git_tags" => plain(git_tags(cwd), "tag"),
+        "git_remotes" => plain(git_remotes(cwd), "remote"),
+        "npm_scripts" => npm_scripts(cwd).into_iter().map(|(n, b)| (n, b, "script")).collect(),
+        "composer_scripts" => composer_scripts(cwd).into_iter().map(|(n, b)| (n, b, "script")).collect(),
+        "make_targets" => plain(make_targets(cwd), "script"),
+        "compose_services" => plain(compose_services(cwd), "service"),
+        "ssh_hosts" => plain(ssh_hosts(&home_dir()), "host"),
+        "brew_formulae" => plain(brew_formulae(), "package"),
+        _ => vec![],
+    }
 }
 
 fn complete_paths(raw: &str, cwd: &Path, dirs_only: bool) -> Vec<Suggestion> {
@@ -449,31 +648,11 @@ impl Completer {
         }
 
         match &node.args {
-            Some(ArgSpec { generator: Some(g), .. }) => match g.as_str() {
-                "git_branches" => {
-                    for b in git_branches(cwd_path).into_iter().filter(|b| b.starts_with(&last)) {
-                        out.push(Suggestion {
-                            label: b.clone(),
-                            insert: format!("{} ", escape_path(&b)),
-                            replace,
-                            kind: "branch",
-                            description: String::new(),
-                        });
-                    }
+            Some(ArgSpec { generator: Some(g), .. }) => {
+                for (label, description, kind) in generate(g, cwd_path).into_iter().filter(|(n, _, _)| n.starts_with(&last)) {
+                    out.push(Suggestion { insert: format!("{} ", escape_path(&label)), label, replace, kind, description });
                 }
-                "npm_scripts" => {
-                    for (name, body) in npm_scripts(cwd_path).into_iter().filter(|(n, _)| n.starts_with(&last)) {
-                        out.push(Suggestion {
-                            label: name.clone(),
-                            insert: format!("{} ", escape_path(&name)),
-                            replace,
-                            kind: "script",
-                            description: body,
-                        });
-                    }
-                }
-                _ => {}
-            },
+            }
             Some(ArgSpec { template: Some(t), .. }) => {
                 out.extend(complete_paths(&raw, cwd_path, t == "folders"));
             }
@@ -612,6 +791,99 @@ mod tests {
         let b = git_branches(&dir.join("sub"));
         assert_eq!(b, vec!["feature/login", "main", "old", "origin/main"]);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn tmpdir(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("ms-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn reads_makefile_targets() {
+        let d = tmpdir("make");
+        std::fs::write(
+            d.join("Makefile"),
+            ".PHONY: build test\nCC := clang\nX = a:b\nbuild: deps\n\tcc main.c\ntest lint:\n%.o: %.c\n$(touch PWNED):\n`touch PWNED`:\n# comment:\n",
+        )
+        .unwrap();
+        assert_eq!(make_targets(&d), vec!["build", "lint", "test"]);
+        let c = Completer::default();
+        let h = History::in_memory();
+        let r = labels(&c.complete("make b", d.to_str().unwrap(), "", &h, false)).into_iter().map(String::from).collect::<Vec<_>>();
+        assert_eq!(r, vec!["build"]);
+        assert!(!d.join("PWNED").exists());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn reads_compose_services() {
+        let d = tmpdir("compose");
+        std::fs::write(
+            d.join("compose.yaml"),
+            "name: app\nservices:\n  web:\n    image: nginx\n    ports:\n      - \"80:80\"\n  # db commented\n  db:\n    image: postgres\n  \"worker\":\n    build: .\nvolumes:\n  data:\n",
+        )
+        .unwrap();
+        assert_eq!(compose_services(&d), vec!["web", "db", "worker"]);
+        let c = Completer::default();
+        let h = History::in_memory();
+        let r = labels(&c.complete("docker compose logs w", d.to_str().unwrap(), "", &h, false)).into_iter().map(String::from).collect::<Vec<_>>();
+        assert_eq!(r, vec!["web", "worker"]);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn reads_ssh_hosts_safely() {
+        let d = tmpdir("ssh");
+        std::fs::create_dir_all(d.join(".ssh")).unwrap();
+        std::fs::write(
+            d.join(".ssh/config"),
+            "Host prod staging\n  HostName 10.0.0.1\nHost *.internal\nhost $(touch PWNED)\nMatch all\n",
+        )
+        .unwrap();
+        std::fs::write(
+            d.join(".ssh/known_hosts"),
+            "github.com,140.82.1.1 ssh-ed25519 AAAA\n[box.local]:2222 ssh-rsa AAAA\n|1|hashed= ssh-rsa AAAA\n",
+        )
+        .unwrap();
+        assert_eq!(ssh_hosts(&d), vec!["140.82.1.1", "box.local", "github.com", "prod", "staging"]);
+        assert!(!d.join("PWNED").exists());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn reads_git_tags_remotes_and_composer_scripts() {
+        let d = tmpdir("tags");
+        std::fs::create_dir_all(d.join(".git/refs/tags/release")).unwrap();
+        std::fs::write(d.join(".git/refs/tags/v1.0"), "x").unwrap();
+        std::fs::write(d.join(".git/refs/tags/release/2"), "x").unwrap();
+        std::fs::write(d.join(".git/packed-refs"), "# pack-refs\nabc refs/tags/v0.9\n^def\nabc refs/heads/main\n").unwrap();
+        std::fs::write(
+            d.join(".git/config"),
+            "[core]\n\tbare = false\n[remote \"origin\"]\n\turl = x\n[remote \"upstream\"]\n[remote \"$(touch PWNED)\"]\n",
+        )
+        .unwrap();
+        std::fs::write(d.join("composer.json"), r#"{"scripts":{"test":"phpunit","post-install-cmd":["a","b"]}}"#).unwrap();
+        assert_eq!(git_tags(&d), vec!["release/2", "v0.9", "v1.0"]);
+        assert_eq!(git_remotes(&d), vec!["origin", "upstream"]);
+        let mut s = composer_scripts(&d);
+        s.sort();
+        assert_eq!(s, vec![("post-install-cmd".into(), "a && b".into()), ("test".into(), "phpunit".into())]);
+        let c = Completer::default();
+        let h = History::in_memory();
+        let r = labels(&c.complete("git push u", d.to_str().unwrap(), "", &h, false)).into_iter().map(String::from).collect::<Vec<_>>();
+        assert_eq!(r, vec!["upstream"]);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn generator_names_are_escaped() {
+        // Names that pass the filter but contain shell-special chars still get escaped.
+        assert_eq!(escape_path("a$b"), "a\\$b");
+        assert!(!safe_name("$(x)", "/"));
+        assert!(!safe_name("a b", ""));
+        assert!(!safe_name("a\nb", ""));
     }
 
     #[test]

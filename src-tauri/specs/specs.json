@@ -89,7 +89,10 @@
       ],
       "description": "Subir tags"
      }
-    ]
+    ],
+    "args": {
+     "generator": "git_remotes"
+    }
    },
    {
     "name": "pull",
@@ -101,7 +104,10 @@
       ],
       "description": "Rebase en vez de merge"
      }
-    ]
+    ],
+    "args": {
+     "generator": "git_remotes"
+    }
    },
    {
     "name": "fetch",
@@ -120,7 +126,10 @@
       ],
       "description": "Limpiar refs borradas"
      }
-    ]
+    ],
+    "args": {
+     "generator": "git_remotes"
+    }
    },
    {
     "name": "checkout",
@@ -355,25 +364,87 @@
      },
      {
       "name": "remove",
-      "description": "Quitar"
+      "description": "Quitar",
+      "args": {
+       "generator": "git_remotes"
+      }
      },
      {
       "name": "-v",
       "description": "Listar con URLs"
+     },
+     {
+      "name": "rename",
+      "description": "Renombrar remoto",
+      "args": {
+       "generator": "git_remotes"
+      }
+     },
+     {
+      "name": "set-url",
+      "description": "Cambiar URL",
+      "args": {
+       "generator": "git_remotes"
+      }
+     },
+     {
+      "name": "show",
+      "description": "Detalles del remoto",
+      "args": {
+       "generator": "git_remotes"
+      }
      }
     ]
    },
    {
     "name": "tag",
-    "description": "Tags"
+    "description": "Tags",
+    "args": {
+     "generator": "git_tags"
+    },
+    "options": [
+     {
+      "name": [
+       "-a"
+      ],
+      "description": "Tag anotado"
+     },
+     {
+      "name": [
+       "-m"
+      ],
+      "description": "Mensaje",
+      "takes_arg": true
+     },
+     {
+      "name": [
+       "-d",
+       "--delete"
+      ],
+      "description": "Borrar tag"
+     },
+     {
+      "name": [
+       "-l",
+       "--list"
+      ],
+      "description": "Listar"
+     }
+    ]
    },
    {
     "name": "show",
-    "description": "Mostrar objeto"
+    "description": "Mostrar objeto",
+    "args": {
+     "generator": "git_tags"
+    }
    },
    {
     "name": "cherry-pick",
-    "description": "Aplicar commit"
+    "description": "Aplicar commit",
+    "args": {
+     "generator": "git_branches"
+    }
    },
    {
     "name": "revert",
@@ -779,27 +850,120 @@
         ],
         "description": "Reconstruir"
        }
-      ]
+      ],
+      "args": {
+       "generator": "compose_services"
+      }
      },
      {
       "name": "down",
-      "description": "Bajar"
+      "description": "Bajar",
+      "options": [
+       {
+        "name": [
+         "-v",
+         "--volumes"
+        ],
+        "description": "Borrar volúmenes"
+       },
+       {
+        "name": [
+         "--remove-orphans"
+        ],
+        "description": "Quitar huérfanos"
+       }
+      ]
      },
      {
       "name": "logs",
-      "description": "Logs"
+      "description": "Logs",
+      "args": {
+       "generator": "compose_services"
+      },
+      "options": [
+       {
+        "name": [
+         "-f",
+         "--follow"
+        ],
+        "description": "Seguir"
+       },
+       {
+        "name": [
+         "--tail"
+        ],
+        "description": "Últimas N líneas",
+        "takes_arg": true
+       }
+      ]
      },
      {
       "name": "ps",
-      "description": "Servicios"
+      "description": "Servicios",
+      "args": {
+       "generator": "compose_services"
+      }
      },
      {
       "name": "exec",
-      "description": "Ejecutar"
+      "description": "Ejecutar",
+      "args": {
+       "generator": "compose_services"
+      }
      },
      {
       "name": "build",
-      "description": "Construir"
+      "description": "Construir",
+      "args": {
+       "generator": "compose_services"
+      }
+     },
+     {
+      "name": "restart",
+      "description": "Reiniciar servicios",
+      "args": {
+       "generator": "compose_services"
+      }
+     },
+     {
+      "name": "stop",
+      "description": "Detener servicios",
+      "args": {
+       "generator": "compose_services"
+      }
+     },
+     {
+      "name": "start",
+      "description": "Iniciar servicios",
+      "args": {
+       "generator": "compose_services"
+      }
+     },
+     {
+      "name": "pull",
+      "description": "Descargar imágenes",
+      "args": {
+       "generator": "compose_services"
+      }
+     },
+     {
+      "name": "run",
+      "description": "Correr un comando en un servicio",
+      "args": {
+       "generator": "compose_services"
+      },
+      "options": [
+       {
+        "name": [
+         "--rm"
+        ],
+        "description": "Borrar al terminar"
+       }
+      ]
+     },
+     {
+      "name": "config",
+      "description": "Ver configuración resuelta"
      }
     ]
    },
@@ -935,11 +1099,17 @@
    },
    {
     "name": "uninstall",
-    "description": "Desinstalar"
+    "description": "Desinstalar",
+    "args": {
+     "generator": "brew_formulae"
+    }
    },
    {
     "name": "upgrade",
-    "description": "Actualizar paquetes"
+    "description": "Actualizar paquetes",
+    "args": {
+     "generator": "brew_formulae"
+    }
    },
    {
     "name": "update",
@@ -955,7 +1125,10 @@
    },
    {
     "name": "info",
-    "description": "Información"
+    "description": "Información",
+    "args": {
+     "generator": "brew_formulae"
+    }
    },
    {
     "name": "outdated",
@@ -979,15 +1152,24 @@
      },
      {
       "name": "start",
-      "description": "Iniciar"
+      "description": "Iniciar",
+      "args": {
+       "generator": "brew_formulae"
+      }
      },
      {
       "name": "stop",
-      "description": "Detener"
+      "description": "Detener",
+      "args": {
+       "generator": "brew_formulae"
+      }
      },
      {
       "name": "restart",
-      "description": "Reiniciar"
+      "description": "Reiniciar",
+      "args": {
+       "generator": "brew_formulae"
+      }
      }
     ]
    }
@@ -1010,15 +1192,60 @@
      },
      {
       "name": "migrate",
-      "description": "Correr migraciones"
+      "description": "Correr migraciones",
+      "options": [
+       {
+        "name": [
+         "--seed"
+        ],
+        "description": "Sembrar al terminar"
+       },
+       {
+        "name": [
+         "--pretend"
+        ],
+        "description": "Mostrar SQL sin ejecutar"
+       },
+       {
+        "name": [
+         "--path"
+        ],
+        "description": "Ruta de migraciones",
+        "takes_arg": true
+       },
+       {
+        "name": [
+         "--database"
+        ],
+        "description": "Conexión",
+        "takes_arg": true
+       }
+      ]
      },
      {
       "name": "migrate:fresh",
-      "description": "Recrear BD y migrar"
+      "description": "Recrear BD y migrar",
+      "options": [
+       {
+        "name": [
+         "--seed"
+        ],
+        "description": "Sembrar al terminar"
+       }
+      ]
      },
      {
       "name": "migrate:rollback",
-      "description": "Revertir migración"
+      "description": "Revertir migración",
+      "options": [
+       {
+        "name": [
+         "--step"
+        ],
+        "description": "Cuántos pasos",
+        "takes_arg": true
+       }
+      ]
      },
      {
       "name": "migrate:status",
@@ -1034,15 +1261,109 @@
      },
      {
       "name": "route:list",
-      "description": "Listar rutas"
+      "description": "Listar rutas",
+      "options": [
+       {
+        "name": [
+         "--name"
+        ],
+        "description": "Filtrar por nombre",
+        "takes_arg": true
+       },
+       {
+        "name": [
+         "--path"
+        ],
+        "description": "Filtrar por ruta",
+        "takes_arg": true
+       },
+       {
+        "name": [
+         "--method"
+        ],
+        "description": "Filtrar por método",
+        "takes_arg": true
+       },
+       {
+        "name": [
+         "-v"
+        ],
+        "description": "Con middleware"
+       }
+      ]
      },
      {
       "name": "make:model",
-      "description": "Crear modelo"
+      "description": "Crear modelo",
+      "options": [
+       {
+        "name": [
+         "-m",
+         "--migration"
+        ],
+        "description": "Con migración"
+       },
+       {
+        "name": [
+         "-f",
+         "--factory"
+        ],
+        "description": "Con factory"
+       },
+       {
+        "name": [
+         "-s",
+         "--seed"
+        ],
+        "description": "Con seeder"
+       },
+       {
+        "name": [
+         "-c",
+         "--controller"
+        ],
+        "description": "Con controlador"
+       },
+       {
+        "name": [
+         "-a",
+         "--all"
+        ],
+        "description": "Todo"
+       }
+      ]
      },
      {
       "name": "make:controller",
-      "description": "Crear controlador"
+      "description": "Crear controlador",
+      "options": [
+       {
+        "name": [
+         "--resource"
+        ],
+        "description": "Recurso"
+       },
+       {
+        "name": [
+         "--api"
+        ],
+        "description": "API"
+       },
+       {
+        "name": [
+         "--invokable"
+        ],
+        "description": "Invocable"
+       },
+       {
+        "name": [
+         "-m",
+         "--model"
+        ],
+        "description": "Modelo",
+        "takes_arg": true
+       }
+      ]
      },
      {
       "name": "make:migration",
@@ -1086,7 +1407,42 @@
      },
      {
       "name": "queue:work",
-      "description": "Procesar cola"
+      "description": "Procesar cola",
+      "options": [
+       {
+        "name": [
+         "--queue"
+        ],
+        "description": "Colas",
+        "takes_arg": true
+       },
+       {
+        "name": [
+         "--tries"
+        ],
+        "description": "Reintentos",
+        "takes_arg": true
+       },
+       {
+        "name": [
+         "--timeout"
+        ],
+        "description": "Timeout (s)",
+        "takes_arg": true
+       },
+       {
+        "name": [
+         "--once"
+        ],
+        "description": "Un solo trabajo"
+       },
+       {
+        "name": [
+         "--stop-when-empty"
+        ],
+        "description": "Salir cuando no haya trabajos"
+       }
+      ]
      },
      {
       "name": "queue:restart",
@@ -1130,7 +1486,28 @@
      },
      {
       "name": "test",
-      "description": "Correr tests"
+      "description": "Correr tests",
+      "options": [
+       {
+        "name": [
+         "--filter"
+        ],
+        "description": "Filtrar tests",
+        "takes_arg": true
+       },
+       {
+        "name": [
+         "--parallel"
+        ],
+        "description": "En paralelo"
+       },
+       {
+        "name": [
+         "--coverage"
+        ],
+        "description": "Cobertura"
+       }
+      ]
      },
      {
       "name": "schedule:run",
@@ -1139,6 +1516,74 @@
      {
       "name": "about",
       "description": "Información de la app"
+     },
+     {
+      "name": "make:event",
+      "description": "Crear evento"
+     },
+     {
+      "name": "make:listener",
+      "description": "Crear listener"
+     },
+     {
+      "name": "make:mail",
+      "description": "Crear mailable"
+     },
+     {
+      "name": "make:notification",
+      "description": "Crear notificación"
+     },
+     {
+      "name": "make:enum",
+      "description": "Crear enum"
+     },
+     {
+      "name": "make:component",
+      "description": "Crear componente Blade"
+     },
+     {
+      "name": "make:observer",
+      "description": "Crear observer"
+     },
+     {
+      "name": "make:rule",
+      "description": "Crear regla de validación"
+     },
+     {
+      "name": "migrate:reset",
+      "description": "Revertir todas las migraciones"
+     },
+     {
+      "name": "queue:failed",
+      "description": "Trabajos fallidos"
+     },
+     {
+      "name": "queue:retry",
+      "description": "Reintentar trabajos fallidos"
+     },
+     {
+      "name": "event:list",
+      "description": "Listar eventos"
+     },
+     {
+      "name": "model:show",
+      "description": "Detalles de un modelo"
+     },
+     {
+      "name": "db:show",
+      "description": "Resumen de la base de datos"
+     },
+     {
+      "name": "pail",
+      "description": "Ver logs en vivo"
+     },
+     {
+      "name": "down",
+      "description": "Modo mantenimiento"
+     },
+     {
+      "name": "up",
+      "description": "Salir de mantenimiento"
      }
     ]
    }
@@ -1183,6 +1628,20 @@
    {
     "name": "audit",
     "description": "Auditar"
+   },
+   {
+    "name": "run-script",
+    "description": "Correr script de composer.json",
+    "args": {
+     "generator": "composer_scripts"
+    }
+   },
+   {
+    "name": "run",
+    "description": "Correr script de composer.json",
+    "args": {
+     "generator": "composer_scripts"
+    }
    }
   ]
  },
@@ -1338,5 +1797,1145 @@
   "args": {
    "template": "filepaths"
   }
+ },
+ {
+  "name": "make",
+  "description": "Construir con Makefile",
+  "args": {
+   "generator": "make_targets"
+  },
+  "options": [
+   {
+    "name": [
+     "-j"
+    ],
+    "description": "Trabajos en paralelo",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-C"
+    ],
+    "description": "Cambiar de carpeta",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-n",
+     "--dry-run"
+    ],
+    "description": "Solo mostrar"
+   },
+   {
+    "name": [
+     "-B"
+    ],
+    "description": "Rehacer todo"
+   },
+   {
+    "name": [
+     "-f"
+    ],
+    "description": "Makefile",
+    "takes_arg": true
+   }
+  ]
+ },
+ {
+  "name": "ssh",
+  "description": "Conexión segura",
+  "args": {
+   "generator": "ssh_hosts"
+  },
+  "options": [
+   {
+    "name": [
+     "-p"
+    ],
+    "description": "Puerto",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-i"
+    ],
+    "description": "Llave privada",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-L"
+    ],
+    "description": "Túnel local",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-R"
+    ],
+    "description": "Túnel remoto",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-J"
+    ],
+    "description": "Salto (jump host)",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-v"
+    ],
+    "description": "Detallado"
+   },
+   {
+    "name": [
+     "-A"
+    ],
+    "description": "Reenviar agente"
+   },
+   {
+    "name": [
+     "-N"
+    ],
+    "description": "Sin comando (solo túnel)"
+   }
+  ]
+ },
+ {
+  "name": "scp",
+  "description": "Copiar por ssh",
+  "args": {
+   "template": "filepaths"
+  },
+  "options": [
+   {
+    "name": [
+     "-r"
+    ],
+    "description": "Recursivo"
+   },
+   {
+    "name": [
+     "-P"
+    ],
+    "description": "Puerto",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-i"
+    ],
+    "description": "Llave privada",
+    "takes_arg": true
+   }
+  ]
+ },
+ {
+  "name": "kill",
+  "description": "Enviar señal a un proceso",
+  "options": [
+   {
+    "name": [
+     "-9"
+    ],
+    "description": "SIGKILL"
+   },
+   {
+    "name": [
+     "-15"
+    ],
+    "description": "SIGTERM"
+   },
+   {
+    "name": [
+     "-HUP"
+    ],
+    "description": "SIGHUP"
+   },
+   {
+    "name": [
+     "-l"
+    ],
+    "description": "Listar señales"
+   }
+  ]
+ },
+ {
+  "name": "chmod",
+  "description": "Cambiar permisos",
+  "args": {
+   "template": "filepaths"
+  },
+  "options": [
+   {
+    "name": [
+     "-R"
+    ],
+    "description": "Recursivo"
+   }
+  ]
+ },
+ {
+  "name": "chown",
+  "description": "Cambiar dueño",
+  "args": {
+   "template": "filepaths"
+  },
+  "options": [
+   {
+    "name": [
+     "-R"
+    ],
+    "description": "Recursivo"
+   }
+  ]
+ },
+ {
+  "name": "grep",
+  "description": "Buscar texto",
+  "args": {
+   "template": "filepaths"
+  },
+  "options": [
+   {
+    "name": [
+     "-r",
+     "-R"
+    ],
+    "description": "Recursivo"
+   },
+   {
+    "name": [
+     "-i"
+    ],
+    "description": "Ignorar mayúsculas"
+   },
+   {
+    "name": [
+     "-n"
+    ],
+    "description": "Número de línea"
+   },
+   {
+    "name": [
+     "-v"
+    ],
+    "description": "Invertir"
+   },
+   {
+    "name": [
+     "-l"
+    ],
+    "description": "Solo nombres de archivo"
+   },
+   {
+    "name": [
+     "-E"
+    ],
+    "description": "Regex extendida"
+   },
+   {
+    "name": [
+     "-w"
+    ],
+    "description": "Palabra completa"
+   },
+   {
+    "name": [
+     "-c"
+    ],
+    "description": "Contar"
+   },
+   {
+    "name": [
+     "--include"
+    ],
+    "description": "Patrón de archivos",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "--exclude-dir"
+    ],
+    "description": "Excluir carpeta",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-A"
+    ],
+    "description": "Líneas después",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-B"
+    ],
+    "description": "Líneas antes",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-C"
+    ],
+    "description": "Contexto",
+    "takes_arg": true
+   }
+  ]
+ },
+ {
+  "name": "find",
+  "description": "Buscar archivos",
+  "args": {
+   "template": "folders"
+  },
+  "options": [
+   {
+    "name": [
+     "-name"
+    ],
+    "description": "Por nombre",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-iname"
+    ],
+    "description": "Nombre sin mayúsculas",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-type"
+    ],
+    "description": "Tipo (f, d, l)",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-size"
+    ],
+    "description": "Por tamaño",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-mtime"
+    ],
+    "description": "Modificado hace N días",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-maxdepth"
+    ],
+    "description": "Profundidad máxima",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-path"
+    ],
+    "description": "Por ruta",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-exec"
+    ],
+    "description": "Ejecutar por resultado",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-print0"
+    ],
+    "description": "Separar con NUL"
+   }
+  ]
+ },
+ {
+  "name": "curl",
+  "description": "Transferir URLs",
+  "options": [
+   {
+    "name": [
+     "-L",
+     "--location"
+    ],
+    "description": "Seguir redirecciones"
+   },
+   {
+    "name": [
+     "-o",
+     "--output"
+    ],
+    "description": "Guardar en archivo",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-O"
+    ],
+    "description": "Guardar con el nombre remoto"
+   },
+   {
+    "name": [
+     "-s",
+     "--silent"
+    ],
+    "description": "Silencioso"
+   },
+   {
+    "name": [
+     "-S"
+    ],
+    "description": "Mostrar errores"
+   },
+   {
+    "name": [
+     "-f",
+     "--fail"
+    ],
+    "description": "Fallar en HTTP >= 400"
+   },
+   {
+    "name": [
+     "-I",
+     "--head"
+    ],
+    "description": "Solo cabeceras"
+   },
+   {
+    "name": [
+     "-i"
+    ],
+    "description": "Incluir cabeceras"
+   },
+   {
+    "name": [
+     "-X",
+     "--request"
+    ],
+    "description": "Método",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-H",
+     "--header"
+    ],
+    "description": "Cabecera",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-d",
+     "--data"
+    ],
+    "description": "Cuerpo",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "--json"
+    ],
+    "description": "Cuerpo JSON",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-u",
+     "--user"
+    ],
+    "description": "Usuario:clave",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-v",
+     "--verbose"
+    ],
+    "description": "Detallado"
+   }
+  ]
+ },
+ {
+  "name": "tar",
+  "description": "Archivos tar",
+  "args": {
+   "template": "filepaths"
+  },
+  "options": [
+   {
+    "name": [
+     "-c"
+    ],
+    "description": "Crear"
+   },
+   {
+    "name": [
+     "-x"
+    ],
+    "description": "Extraer"
+   },
+   {
+    "name": [
+     "-t"
+    ],
+    "description": "Listar"
+   },
+   {
+    "name": [
+     "-z"
+    ],
+    "description": "gzip"
+   },
+   {
+    "name": [
+     "-j"
+    ],
+    "description": "bzip2"
+   },
+   {
+    "name": [
+     "-v"
+    ],
+    "description": "Detallado"
+   },
+   {
+    "name": [
+     "-f"
+    ],
+    "description": "Archivo",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-C"
+    ],
+    "description": "Extraer en carpeta",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-czvf"
+    ],
+    "description": "Crear .tar.gz"
+   },
+   {
+    "name": [
+     "-xzvf"
+    ],
+    "description": "Extraer .tar.gz"
+   }
+  ]
+ },
+ {
+  "name": "unzip",
+  "description": "Extraer .zip",
+  "args": {
+   "template": "filepaths"
+  },
+  "options": [
+   {
+    "name": [
+     "-l"
+    ],
+    "description": "Listar"
+   },
+   {
+    "name": [
+     "-d"
+    ],
+    "description": "Carpeta destino",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-o"
+    ],
+    "description": "Sobrescribir"
+   },
+   {
+    "name": [
+     "-q"
+    ],
+    "description": "Silencioso"
+   }
+  ]
+ },
+ {
+  "name": "zip",
+  "description": "Crear .zip",
+  "args": {
+   "template": "filepaths"
+  },
+  "options": [
+   {
+    "name": [
+     "-r"
+    ],
+    "description": "Recursivo"
+   },
+   {
+    "name": [
+     "-q"
+    ],
+    "description": "Silencioso"
+   },
+   {
+    "name": [
+     "-x"
+    ],
+    "description": "Excluir",
+    "takes_arg": true
+   }
+  ]
+ },
+ {
+  "name": "python3",
+  "description": "Python 3",
+  "args": {
+   "template": "filepaths"
+  },
+  "options": [
+   {
+    "name": [
+     "-m"
+    ],
+    "description": "Correr módulo",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-c"
+    ],
+    "description": "Correr código",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-V",
+     "--version"
+    ],
+    "description": "Versión"
+   }
+  ]
+ },
+ {
+  "name": "node",
+  "description": "Node.js",
+  "args": {
+   "template": "filepaths"
+  },
+  "options": [
+   {
+    "name": [
+     "-e",
+     "--eval"
+    ],
+    "description": "Evaluar código",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "--watch"
+    ],
+    "description": "Reiniciar al cambiar"
+   },
+   {
+    "name": [
+     "--inspect"
+    ],
+    "description": "Depurador"
+   },
+   {
+    "name": [
+     "-v",
+     "--version"
+    ],
+    "description": "Versión"
+   }
+  ]
+ },
+ {
+  "name": "pip",
+  "description": "Paquetes de Python",
+  "subcommands": [
+   {
+    "name": "install",
+    "description": "Instalar",
+    "options": [
+     {
+      "name": [
+       "-r"
+      ],
+      "description": "Desde requirements",
+      "takes_arg": true
+     },
+     {
+      "name": [
+       "-U",
+       "--upgrade"
+      ],
+      "description": "Actualizar"
+     },
+     {
+      "name": [
+       "-e"
+      ],
+      "description": "Editable",
+      "takes_arg": true
+     },
+     {
+      "name": [
+       "--user"
+      ],
+      "description": "Para el usuario"
+     }
+    ]
+   },
+   {
+    "name": "uninstall",
+    "description": "Desinstalar"
+   },
+   {
+    "name": "list",
+    "description": "Listar"
+   },
+   {
+    "name": "freeze",
+    "description": "Listar con versiones"
+   },
+   {
+    "name": "show",
+    "description": "Detalles"
+   }
+  ]
+ },
+ {
+  "name": "gh",
+  "description": "GitHub CLI",
+  "subcommands": [
+   {
+    "name": "pr",
+    "description": "Pull requests",
+    "subcommands": [
+     {
+      "name": "create",
+      "description": "Crear PR",
+      "options": [
+       {
+        "name": [
+         "--fill"
+        ],
+        "description": "Título y cuerpo del commit"
+       },
+       {
+        "name": [
+         "--draft"
+        ],
+        "description": "Borrador"
+       },
+       {
+        "name": [
+         "-t",
+         "--title"
+        ],
+        "description": "Título",
+        "takes_arg": true
+       },
+       {
+        "name": [
+         "-b",
+         "--body"
+        ],
+        "description": "Cuerpo",
+        "takes_arg": true
+       },
+       {
+        "name": [
+         "-B",
+         "--base"
+        ],
+        "description": "Rama base",
+        "takes_arg": true
+       }
+      ]
+     },
+     {
+      "name": "list",
+      "description": "Listar PRs"
+     },
+     {
+      "name": "view",
+      "description": "Ver PR",
+      "options": [
+       {
+        "name": [
+         "-w",
+         "--web"
+        ],
+        "description": "En el navegador"
+       }
+      ]
+     },
+     {
+      "name": "checkout",
+      "description": "Cambiar a un PR"
+     },
+     {
+      "name": "status",
+      "description": "Estado"
+     },
+     {
+      "name": "diff",
+      "description": "Diferencias"
+     },
+     {
+      "name": "checks",
+      "description": "Checks de CI"
+     },
+     {
+      "name": "merge",
+      "description": "Fusionar"
+     },
+     {
+      "name": "review",
+      "description": "Revisar"
+     }
+    ]
+   },
+   {
+    "name": "issue",
+    "description": "Issues",
+    "subcommands": [
+     {
+      "name": "create",
+      "description": "Crear issue"
+     },
+     {
+      "name": "list",
+      "description": "Listar issues"
+     },
+     {
+      "name": "view",
+      "description": "Ver issue"
+     },
+     {
+      "name": "close",
+      "description": "Cerrar issue"
+     }
+    ]
+   },
+   {
+    "name": "repo",
+    "description": "Repositorios",
+    "subcommands": [
+     {
+      "name": "clone",
+      "description": "Clonar"
+     },
+     {
+      "name": "view",
+      "description": "Ver"
+     },
+     {
+      "name": "create",
+      "description": "Crear"
+     },
+     {
+      "name": "fork",
+      "description": "Hacer fork"
+     }
+    ]
+   },
+   {
+    "name": "run",
+    "description": "GitHub Actions",
+    "subcommands": [
+     {
+      "name": "list",
+      "description": "Listar ejecuciones"
+     },
+     {
+      "name": "view",
+      "description": "Ver ejecución"
+     },
+     {
+      "name": "watch",
+      "description": "Seguir ejecución"
+     },
+     {
+      "name": "rerun",
+      "description": "Repetir ejecución"
+     }
+    ]
+   },
+   {
+    "name": "auth",
+    "description": "Sesión",
+    "subcommands": [
+     {
+      "name": "login",
+      "description": "Iniciar sesión"
+     },
+     {
+      "name": "status",
+      "description": "Estado"
+     },
+     {
+      "name": "logout",
+      "description": "Cerrar sesión"
+     }
+    ]
+   },
+   {
+    "name": "api",
+    "description": "Llamar a la API"
+   },
+   {
+    "name": "browse",
+    "description": "Abrir en el navegador"
+   }
+  ]
+ },
+ {
+  "name": "kubectl",
+  "description": "Kubernetes",
+  "options": [
+   {
+    "name": [
+     "-n",
+     "--namespace"
+    ],
+    "description": "Namespace",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "--context"
+    ],
+    "description": "Contexto",
+    "takes_arg": true
+   },
+   {
+    "name": [
+     "-A",
+     "--all-namespaces"
+    ],
+    "description": "Todos los namespaces"
+   },
+   {
+    "name": [
+     "-o",
+     "--output"
+    ],
+    "description": "Formato (yaml, json, wide)",
+    "takes_arg": true
+   }
+  ],
+  "subcommands": [
+   {
+    "name": "get",
+    "description": "Listar recursos",
+    "subcommands": [
+     {
+      "name": "pods",
+      "description": "Pods"
+     },
+     {
+      "name": "deployments",
+      "description": "Deployments"
+     },
+     {
+      "name": "services",
+      "description": "Servicios"
+     },
+     {
+      "name": "nodes",
+      "description": "Nodos"
+     },
+     {
+      "name": "namespaces",
+      "description": "Namespaces"
+     },
+     {
+      "name": "ingress",
+      "description": "Ingress"
+     },
+     {
+      "name": "configmaps",
+      "description": "ConfigMaps"
+     },
+     {
+      "name": "secrets",
+      "description": "Secrets"
+     },
+     {
+      "name": "all",
+      "description": "Todo"
+     }
+    ]
+   },
+   {
+    "name": "describe",
+    "description": "Detalle de un recurso"
+   },
+   {
+    "name": "logs",
+    "description": "Logs de un pod",
+    "options": [
+     {
+      "name": [
+       "-f",
+       "--follow"
+      ],
+      "description": "Seguir"
+     },
+     {
+      "name": [
+       "--tail"
+      ],
+      "description": "Últimas N líneas",
+      "takes_arg": true
+     },
+     {
+      "name": [
+       "-c",
+       "--container"
+      ],
+      "description": "Contenedor",
+      "takes_arg": true
+     },
+     {
+      "name": [
+       "-p",
+       "--previous"
+      ],
+      "description": "Contenedor anterior"
+     }
+    ]
+   },
+   {
+    "name": "exec",
+    "description": "Ejecutar en un pod",
+    "options": [
+     {
+      "name": [
+       "-it"
+      ],
+      "description": "Interactivo con TTY"
+     },
+     {
+      "name": [
+       "-c",
+       "--container"
+      ],
+      "description": "Contenedor",
+      "takes_arg": true
+     }
+    ]
+   },
+   {
+    "name": "apply",
+    "description": "Aplicar manifiesto",
+    "options": [
+     {
+      "name": [
+       "-f",
+       "--filename"
+      ],
+      "description": "Archivo",
+      "takes_arg": true
+     },
+     {
+      "name": [
+       "-k"
+      ],
+      "description": "Kustomize",
+      "takes_arg": true
+     }
+    ]
+   },
+   {
+    "name": "delete",
+    "description": "Borrar recurso",
+    "options": [
+     {
+      "name": [
+       "-f",
+       "--filename"
+      ],
+      "description": "Archivo",
+      "takes_arg": true
+     }
+    ]
+   },
+   {
+    "name": "port-forward",
+    "description": "Redirigir puerto"
+   },
+   {
+    "name": "rollout",
+    "description": "Despliegues",
+    "subcommands": [
+     {
+      "name": "status",
+      "description": "Estado"
+     },
+     {
+      "name": "restart",
+      "description": "Reiniciar"
+     },
+     {
+      "name": "undo",
+      "description": "Deshacer"
+     },
+     {
+      "name": "history",
+      "description": "Historial"
+     }
+    ]
+   },
+   {
+    "name": "config",
+    "description": "Configuración",
+    "subcommands": [
+     {
+      "name": "get-contexts",
+      "description": "Contextos"
+     },
+     {
+      "name": "use-context",
+      "description": "Usar contexto"
+     },
+     {
+      "name": "current-context",
+      "description": "Contexto actual"
+     }
+    ]
+   },
+   {
+    "name": "scale",
+    "description": "Escalar",
+    "options": [
+     {
+      "name": [
+       "--replicas"
+      ],
+      "description": "Réplicas",
+      "takes_arg": true
+     }
+    ]
+   },
+   {
+    "name": "top",
+    "description": "Uso de recursos"
+   }
+  ]
  }
 ]

@@ -36,6 +36,8 @@
     font_family: "",
     ligatures: true,
     option_as_meta: false,
+    next_command: true,
+    ai_next_command: false,
     sidebar: true,
     sidebar_width: 220,
     shell: "auto",
@@ -306,6 +308,20 @@
     panel?.explainBlock(b, t.cwd());
   }
 
+  function fixLastError() {
+    if (!active()?.fixLastError()) notify("No hay ningún comando fallido reciente");
+  }
+
+  async function showLastAuto() {
+    const a = active()?.lastAutoContext();
+    if (!a) {
+      notify(prefs.ai_next_command ? "Todavía no se envió nada automáticamente" : "La sugerencia automática con IA está apagada");
+      return;
+    }
+    await openPanel();
+    panel?.showLog("Siguiente comando (automático)", a.sent, a.model, a.answer);
+  }
+
   async function saveKey() {
     try {
       await api.aiSetApiKey(apiKey);
@@ -383,6 +399,8 @@
       { id: "model", label: "Elegir modelo de IA (Ollama, LM Studio…)", run: () => openSettings("ai") },
       { id: "ai", label: "Panel de IA", shortcut: "⌘I", run: togglePanel },
       { id: "explain", label: "IA: explicar último error", shortcut: "⌘⇧E", run: explainLastError },
+      { id: "fix", label: "IA: arreglar último error", shortcut: "⌘⇧X", run: fixLastError },
+      { id: "auto-sent", label: "IA: ver lo último enviado automáticamente", run: showLastAuto },
       { id: "suggest", label: "Mostrar sugerencias", shortcut: "⌃Espacio", run: () => active()?.openSuggestions() },
       {
         id: "copy",
@@ -436,6 +454,7 @@
     else if (!shift && key === "k") (handled(), active()?.clear());
     else if (!shift && key === "i") (handled(), togglePanel());
     else if (shift && key === "e") (handled(), explainLastError());
+    else if (shift && key === "x") (handled(), fixLastError());
     else if (shift && key === "c") (handled(), notify(active()?.copyBlockOutput() ? "Salida copiada" : "No hay bloques todavía"));
     else if (key === "arrowup") (handled(), active()?.moveBlock(-1));
     else if (key === "arrowdown") (handled(), active()?.moveBlock(1));
@@ -558,6 +577,8 @@
                       {fontFamily}
                       ligatures={prefs.ligatures && supportsLigatures(fontFamily)}
                       optionAsMeta={prefs.option_as_meta}
+                      nextCommand={prefs.next_command}
+                      aiNextCommand={prefs.ai_next_command}
                       {theme}
                       {scrollback}
                       promptTheme={pane.prompt}

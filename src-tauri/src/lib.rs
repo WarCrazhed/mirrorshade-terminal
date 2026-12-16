@@ -147,8 +147,17 @@ fn theme_delete(state: State<'_, AppState>, id: String) -> Result<Vec<themes::Cu
 }
 
 #[tauri::command]
-fn history_add(state: State<'_, AppState>, cmd: String, cwd: String, exit_code: i64) {
-    state.history.add(&cmd, &cwd, exit_code, history::now());
+fn history_add(state: State<'_, AppState>, cmd: String, cwd: String, exit_code: i64, prev: Option<String>) {
+    let at = history::now();
+    state.history.add(&cmd, &cwd, exit_code, at);
+    if let Some(prev) = prev {
+        state.history.add_transition(&prev, &cmd, &cwd, at);
+    }
+}
+
+#[tauri::command]
+fn complete_next(state: State<'_, AppState>, last: String, cwd: String) -> Option<String> {
+    state.history.next_after(&last, &cwd)
 }
 
 #[tauri::command]
@@ -237,6 +246,7 @@ pub fn run() {
             theme_delete,
             history_add,
             complete_ghost,
+            complete_next,
             complete_list,
             ai::ai_status,
             ai::ai_list_models,

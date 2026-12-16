@@ -29,6 +29,16 @@ pub enum Kind {
     Explain,
     /// Free question, optionally about a block.
     Chat,
+    /// A failed command -> the corrected command only (one line).
+    Fix,
+    /// Recent commands -> the likely next command (ghost text). Local providers only.
+    Next,
+}
+
+/// Requests the UI fires without an explicit user action (`Next`) must never
+/// leave the Mac: they are only allowed with local providers.
+pub fn allowed(kind: &Kind, provider: &str) -> bool {
+    !matches!(kind, Kind::Next) || matches!(provider, "ollama" | "lmstudio")
 }
 
 #[derive(Debug, Deserialize)]
@@ -88,6 +98,16 @@ const SYSTEM_EXPLAIN: &str = "Eres un asistente experto en terminal (macOS, zsh)
 Explica la causa probable en 2 a 4 frases en español y propone la corrección. \
 Si propones un comando, ponlo solo en un bloque ```sh```. Sé breve.";
 
+const SYSTEM_FIX: &str = "Eres un corrector de comandos de shell para macOS con zsh. El usuario ejecutó un comando que falló; \
+recibes el comando y el final de su salida. Responde ÚNICAMENTE con el comando corregido, en una línea, \
+sin explicación, sin markdown y sin comillas invertidas. Si no hay arreglo claro, responde con el comando original. \
+Nunca agregues comandos destructivos que el usuario no escribió.";
+
+const SYSTEM_NEXT: &str = "Predices el siguiente comando de shell (macOS, zsh) que el usuario probablemente ejecutará, \
+a partir de sus últimos comandos y la salida del último. Responde ÚNICAMENTE con un comando en una línea, \
+sin explicación, sin markdown y sin comillas. Si no hay una predicción razonable, responde vacío. \
+Nunca propongas comandos destructivos (rm, sudo, force push, etc.).";
+
 const SYSTEM_CHAT: &str = "Eres un asistente de terminal para macOS con zsh. Responde en español, de forma breve y precisa. \
 Pon los comandos en bloques ```sh```.";
 
@@ -118,7 +138,11 @@ fn build_messages(req: &AiRequest, max_context: usize) -> (&'static str, String,
         Kind::Command => SYSTEM_COMMAND,
         Kind::Explain => SYSTEM_EXPLAIN,
         Kind::Chat => SYSTEM_CHAT,
+        Kind::Fix => SYSTEM_FIX,
+        Kind::Next => SYSTEM_NEXT,
     };
+    // The automatic suggestion only needs a short tail of output.
+    let max_context = if matches!(req.kind, Kind::Next) { max_context.min(800) } else { max_context };
     let mut user = String::new();
     if let Some(cwd) = &req.cwd {
         user.push_str(&format!("Directorio actual: {cwd}\n"));
@@ -321,7 +345,7 @@ pub mod claude {
         let key = api_key().ok_or("Falta la API key de Claude (⌘P → «Configurar API key de Claude»)")?;
         // Short command answers need little thinking; explanations a bit more.
         let effort = match kind {
-            Kind::Command => "low",
+            Kind::Command | Kind::Fix | Kind::Next => "low",
             _ => "medium",
         };
         let body = serde_json::json!({
@@ -517,6 +541,12 @@ pub fn ai_set_api_key(key: String) -> Result<(), String> {
 pub fn ai_ask(state: State<'_, AppState>, request: AiRequest, on_event: Channel<AiEvent>) -> u32 {
     let (provider, model, cfg) = selection(&state);
     let id = state.next_ai.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    if !allowed(&request.kind, &provider) {
+        let _ = on_event.send(AiEvent::Error {
+            message: "Las sugerencias automáticas solo usan IA local (Ollama o LM Studio).".into(),
+        });
+        return id;
+    }
     let (system, user, redactions) = build_messages(&request, cfg.max_context_chars);
     let local = provider != "claude";
     let _ = on_event.send(AiEvent::Context {
@@ -657,6 +687,16 @@ mod tests {
                     "Explica por qué falló este comando y cómo corregirlo.",
                     Some("Comando: git pusj\nCódigo de salida: 1\nSalida:\ngit: 'pusj' is not a git command. See 'git --help'.\n\nThe most similar command is\n\tpush"),
                 ),
+                (
+                    Kind::Fix,
+                    "Comando que falló: gti status",
+                    Some("zsh: command not found: gti"),
+                ),
+                (
+                    Kind::Next,
+                    "Últimos comandos:\n✓ git add .\n¿Siguiente comando?",
+                    None,
+                ),
             ] {
                 let req = AiRequest { kind: kind.clone(), prompt: prompt.into(), context: ctx.map(String::from), cwd: Some("~/proyecto".into()) };
                 let (system, user, _) = build_messages(&req, cfg.max_context_chars);
@@ -667,6 +707,16 @@ mod tests {
                 assert!(!out.trim().is_empty());
             }
         });
+    }
+
+    #[test]
+    fn automatic_suggestions_stay_local() {
+        assert!(allowed(&Kind::Next, "ollama"));
+        assert!(allowed(&Kind::Next, "lmstudio"));
+        assert!(!allowed(&Kind::Next, "claude"));
+        assert!(!allowed(&Kind::Next, ""));
+        assert!(allowed(&Kind::Fix, "claude")); // explicit click: user's chosen provider
+        assert!(allowed(&Kind::Command, "claude"));
     }
 
     #[test]

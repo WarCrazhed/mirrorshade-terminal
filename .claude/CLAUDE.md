@@ -20,7 +20,7 @@ Memoria local → `.claude/memory/MEMORY.md`. Proyecto autónomo: no consume nin
 pnpm install
 pnpm tauri dev        # app con recarga en caliente (corre `pnpm dev` en :1420)
 pnpm check            # svelte-check (lo corre el hook Stop si cambió src/)
-pnpm test             # cargo test — 28 tests; e2e de Ollama: cd src-tauri && cargo test -- --ignored
+pnpm test             # cargo test — 34 tests; e2e de Ollama: cd src-tauri && cargo test -- --ignored
 pnpm audit            # pnpm audit --prod + cargo audit + cargo deny check
 pnpm build:local      # «Mirrorshade Terminal.app» 100 % local (sin código de nube)
 pnpm build:cloud      # igual + feature `cloud-ai` (Claude API, key en Llavero)
@@ -42,8 +42,8 @@ src/lib/{AiPanel,Palette,Settings,ThemeEditor,ModelPicker,Sidebar}.svelte   (los
 src-tauri/src/lib.rs        setup, blur, registro de comandos IPC
 src-tauri/src/pty.rs        sesiones PTY, resolve_shell (zsh/bash/fish), kill_all al salir
 src-tauri/src/shell_integration.rs + shell/*   ZDOTDIR (zsh), --rcfile (bash), --init-command (fish)
-src-tauri/src/history.rs    SQLite + frecencia + import de ~/.zsh_history
-src-tauri/src/complete.rs   motor de autocompletado + specs/specs.json (26 specs propias)
+src-tauri/src/history.rs    SQLite + frecencia + import de ~/.zsh_history + transiciones (siguiente comando)
+src-tauri/src/complete.rs   motor de autocompletado + specs/specs.json (43 specs propias); generators leen archivos (Makefile, compose, ~/.ssh/config, .git, Cellar), nunca ejecutan
 src-tauri/src/ai.rs         Ollama, LM Studio (loopback) y Claude (#[cfg(feature = "cloud-ai")])
 src-tauri/src/redact.rs     redactor de secretos — todo texto hacia un LLM pasa por aquí
 src-tauri/src/danger.rs     detector de comandos peligrosos (doble confirmación)
@@ -75,6 +75,8 @@ Rutas en runtime: config `~/.config/mirrorshade/config.toml`; datos en
    No añadir dependencias sin necesidad clara; correr `pnpm audit` después.
 
 ## Gotchas
+
+- **Sugerencias automáticas:** `ai::Kind::Next` (siguiente comando con IA) solo corre con proveedor local (`ai::allowed`); jamás con Claude. «✦ Arreglar» (`Kind::Fix`) solo pide al LLM al pulsarlo (⌘⇧X). Ninguno ejecuta: se inserta y el usuario pulsa ⏎.
 
 - `app.security.freezePrototype: true` deja la ventana sin JS (rompe SvelteKit/xterm). Dejar en false.
 - **Parche** `patches/@xterm__addon-webgl@0.19.0.patch` (`bg & 0x3FFFFFF`): sin él, celdas dim pintan
