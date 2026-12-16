@@ -23,6 +23,7 @@ pnpm check            # svelte-check (lo corre el hook Stop si cambió src/)
 pnpm test             # cargo test — 34 tests; e2e de Ollama: cd src-tauri && cargo test -- --ignored
 pnpm audit            # pnpm audit --prod + cargo audit + cargo deny check
 pnpm build:local      # «Mirrorshade Terminal.app» 100 % local (sin código de nube)
+# actualizar la instalada: pkill -x mirrorshade; rm -rf "/Applications/Mirrorshade Terminal.app" && ditto "src-tauri/target/release/bundle/macos/Mirrorshade Terminal.app" "/Applications/Mirrorshade Terminal.app"
 pnpm build:cloud      # igual + feature `cloud-ai` (Claude API, key en Llavero)
 pnpm tauri icon src-tauri/icons/source/mirrorshade-icon.svg   # regenerar íconos (luego borrar android/ios/Store)
 ```
